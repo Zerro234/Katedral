@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 
-const FROM = "Katedral Santo Yosef <noreply@katedralpontianak.my.id>";
+const FROM = "Katedral Santo Yosef <noreply@katedralpontianak.com>";
 
 // ── Resend Client (Lazy Init untuk Cloudflare Workers) ────────
 function getResend() {

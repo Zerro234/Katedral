@@ -1,7 +1,7 @@
 import { Resend } from "resend";
 
 // ── Resend Client (Lazy Init untuk Cloudflare Workers) ──────────────────────
-const FROM_EMAIL = "Katedral Santo Yosef <noreply@katedralpontianak.my.id>";
+const FROM_EMAIL = "Katedral Santo Yosef <noreply@katedralpontianak.com>";
 
 function getResend() {
   const apiKey = process.env.RESEND_API_KEY;
