@@ -49,3 +49,6 @@ next-env.d.ts
 .env.local
 .env*.local
 db/*.db*
+# Local SQLite database
+db/*.db*
+
