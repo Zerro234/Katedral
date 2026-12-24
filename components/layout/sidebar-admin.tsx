@@ -23,7 +23,7 @@ export function SidebarAdmin() {
   const userInitial = userName.charAt(0).toUpperCase();
 
   const handleLogout = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault(); // Cegah refresh bawaan
+    e.preventDefault(); 
     
     try {
       await fetch("/api/auth/sign-out", {

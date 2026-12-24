@@ -10,6 +10,9 @@ export const auth = betterAuth({
     "https://katedralpontianak.my.id",
     "https://www.katedralpontianak.my.id",
     "http://localhost:3000",
+    ...(process.env.EXTRA_TRUSTED_ORIGIN
+      ? [process.env.EXTRA_TRUSTED_ORIGIN]
+      : []),
   ],
   database: drizzleAdapter(db, {
     provider: "pg",

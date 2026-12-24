@@ -1,7 +1,13 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM = "Katedral Santo Yosef <noreply@katedralpontianak.my.id>";
+
+// ── Resend Client (Lazy Init untuk Cloudflare Workers) ────────
+function getResend() {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return null;
+  return new Resend(apiKey);
+}
 
 // ── Template helper ──────────────────────────────────────────
 function baseTemplate(title: string, body: string) {
@@ -63,7 +69,8 @@ export async function sendStageAdvanceEmail({
   stageName: string;
   note: string;
 }) {
-  if (!process.env.RESEND_API_KEY) return;
+  const resend = getResend();
+  if (!resend) return;
   const body = `
     <p>Yth. <strong>${name}</strong>,</p>
     <p>Kami dengan senang hati memberitahukan bahwa status pendaftaran pernikahan Anda telah diperbarui.</p>
@@ -94,7 +101,8 @@ export async function sendStage4AdminSopEmail({
   name: string;
   regNum: string;
 }) {
-  if (!process.env.RESEND_API_KEY) return;
+  const resend = getResend();
+  if (!resend) return;
   const body = `
     <p>Yth. <strong>${name}</strong>,</p>
     <p>Kami informasikan bahwa status pendaftaran pernikahan Anda saat ini adalah <strong>Tahap 4: Penyelidikan Kanonik</strong>.</p>
@@ -143,7 +151,8 @@ export async function sendRollbackStageEmail({
   stageName: string;
   reason: string;
 }) {
-  if (!process.env.RESEND_API_KEY) return;
+  const resend = getResend();
+  if (!resend) return;
   const body = `
     <p>Yth. <strong>${name}</strong>,</p>
     <p>Kami informasikan bahwa pendaftaran pernikahan Anda dengan nomor registrasi berikut telah <strong>dikembalikan ke tahap sebelumnya</strong>.</p>
@@ -177,7 +186,8 @@ export async function sendCancellationEmail({
   regNum: string;
   reason: string;
 }) {
-  if (!process.env.RESEND_API_KEY) return;
+  const resend = getResend();
+  if (!resend) return;
   const body = `
     <p>Yth. <strong>${name}</strong>,</p>
     <p>Dengan hormat kami informasikan bahwa pendaftaran pernikahan Anda dengan nomor registrasi berikut telah <strong>dibatalkan</strong>.</p>
@@ -209,7 +219,8 @@ export async function sendCeremonyScheduleEmail({
   regNum: string;
   weddingDate: string;
 }) {
-  if (!process.env.RESEND_API_KEY) return;
+  const resend = getResend();
+  if (!resend) return;
   const dateStr = new Date(weddingDate).toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });

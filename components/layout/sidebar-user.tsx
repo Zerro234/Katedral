@@ -20,7 +20,7 @@ export function SidebarUser() {
   const [notifCount, setNotifCount] = useState(0);
 
   const handleLogout = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault(); // Cegah refresh bawaan
+    e.preventDefault(); 
     
     try {
       await fetch("/api/auth/sign-out", {
@@ -29,6 +29,7 @@ export function SidebarUser() {
           "Content-Type": "application/json"
         }
       });
+
       await authClient.signOut();
 
       localStorage.clear();

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { CheckCircle2, Circle, Clock, AlertCircle, FileText, ChevronRight, Church, Info } from "lucide-react";
 import DaftarUlangButton from "./DaftarUlangButton";
 
-const STAGE_NAMES = ["Pengisian Profil", "Kursus KPP", "Pemberkasan Dokumen", "Penyelidikan Kanonik", "Pemberkatan Nikah"];
+const STAGE_NAMES = ["Pengisian Profil", "Kursus KPP", "Penyerahan Dokumen", "Penyelidikan Kanonik", "Pemberkatan Nikah"];
 const STAGE_DESC: Record<number, string> = {
   1: "Profil tersimpan. Tunggu info jadwal KPP dari sekretariat.",
   2: "Anda di tahap KPP. Hadiri kursus sesuai jadwal.",

@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const STAGE_NAMES = ["Pengisian Profil", "Kursus KPP", "Pemberkasan Dokumen", "Penyelidikan Kanonik", "Pemberkatan Nikah"];
+const STAGE_NAMES = ["Pengisian Profil", "Kursus KPP", "Penyerahan Dokumen", "Penyelidikan Kanonik", "Pemberkatan Nikah"];
 
 type PreviousApp = {
   regNum: string | null;
