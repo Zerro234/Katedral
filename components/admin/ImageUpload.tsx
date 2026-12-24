@@ -1,11 +1,22 @@
 "use client";
 
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { Upload, X, Image as ImageIcon, Loader2, Link, Check } from "lucide-react";
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
 import getCroppedImg from "@/lib/cropImage";
 import { compressImageToWebP } from "@/lib/compress-image";
+
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+function formatAspectLabel(ratio: number): string {
+  if (Math.abs(ratio - 3 / 4) < 0.01) return "3:4 (pas foto)";
+  if (Math.abs(ratio - 4 / 3) < 0.01) return "4:3";
+  if (Math.abs(ratio - 16 / 9) < 0.01) return "16:9";
+  if (Math.abs(ratio - 1) < 0.01) return "1:1 (persegi)";
+  return `${ratio.toFixed(2)}:1`;
+}
 
 interface ImageUploadProps {
   value: string;
@@ -16,6 +27,7 @@ interface ImageUploadProps {
   aspectRatio?: number;
   helpText?: string;
   maxDimension?: number;
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 export default function ImageUpload({
@@ -27,8 +39,10 @@ export default function ImageUpload({
   aspectRatio,
   helpText,
   maxDimension = 1280,
+  onUploadingChange,
 }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"upload" | "url">("upload");
@@ -41,9 +55,30 @@ export default function ImageUpload({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
 
+  const setUploadingState = (next: boolean) => {
+    setUploading(next);
+    onUploadingChange?.(next);
+  };
+
+  const revokeImageSrc = useCallback(() => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+    setImageSrc(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
+
   const handleFile = async (file: File) => {
     setError("");
-    setUploading(true);
+    setUploadingState(true);
     try {
       const compressedFile = await compressImageToWebP(file, {
         maxDimension,
@@ -61,42 +96,44 @@ export default function ImageUpload({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload gagal");
     } finally {
-      setUploading(false);
+      setUploadingState(false);
       setCropModalOpen(false);
-      setImageSrc(null);
+      revokeImageSrc();
     }
   };
 
-  const readFile = (file: File) => {
-    return new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.addEventListener("load", () => resolve(reader.result as string), false);
-      reader.readAsDataURL(file);
-    });
-  };
+  const processFileSelection = (file: File) => {
+    setError("");
 
-  const processFileSelection = async (file: File) => {
-    // If no aspect ratio is provided, we can upload directly without cropping
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError("Format file tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      setError("Ukuran file terlalu besar. Maksimal 5MB.");
+      return;
+    }
+
     if (!aspectRatio) {
       handleFile(file);
       return;
     }
 
-    // Otherwise, open crop modal
-    try {
-      const imageDataUrl = await readFile(file);
-      setImageSrc(imageDataUrl);
-      setCropModalOpen(true);
-    } catch {
-      setError("Gagal membaca file gambar.");
-    }
+    revokeImageSrc();
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+    setCroppedAreaPixels(null);
+    setImageSrc(url);
+    setCropModalOpen(true);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) processFileSelection(file);
-    // Reset input so the same file can be selected again if needed
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -114,18 +151,20 @@ export default function ImageUpload({
   const handleDragLeave = () => setDragging(false);
 
   const handleClear = () => {
+    setError("");
     onChange("");
     if (inputRef.current) inputRef.current.value = "";
   };
 
-  const onCropComplete = useCallback((_croppedArea: Area, croppedAreaPixels: Area) => {
-    setCroppedAreaPixels(croppedAreaPixels);
+  const onCropComplete = useCallback((_croppedArea: Area, pixels: Area) => {
+    setCroppedAreaPixels(pixels);
   }, []);
 
   const handleApplyCrop = async () => {
-    if (!imageSrc || !croppedAreaPixels) return;
-    
-    setUploading(true);
+    if (!imageSrc || !croppedAreaPixels || uploading) return;
+
+    setError("");
+    setUploadingState(true);
     try {
       const croppedFile = await getCroppedImg(imageSrc, croppedAreaPixels, 0);
       if (!croppedFile) throw new Error("Gagal memproses gambar");
@@ -133,13 +172,14 @@ export default function ImageUpload({
     } catch (e) {
       console.error(e);
       setError("Gagal memotong gambar");
-      setUploading(false);
+      setUploadingState(false);
     }
   };
 
   const handleCancelCrop = () => {
+    setError("");
     setCropModalOpen(false);
-    setImageSrc(null);
+    revokeImageSrc();
   };
 
   return (
@@ -148,7 +188,7 @@ export default function ImageUpload({
       <label className="block text-xs font-bold text-[#6B6560] uppercase tracking-wider mb-1">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
-      
+
       {helpText && (
         <p className="text-xs text-[#A89880] mb-3 leading-relaxed">{helpText}</p>
       )}
@@ -182,7 +222,6 @@ export default function ImageUpload({
       {/* Upload Mode */}
       {mode === "upload" && !value && (
         <>
-          {/* Drop Zone */}
           <div
             onClick={() => !uploading && inputRef.current?.click()}
             onDrop={handleDrop}
@@ -209,9 +248,9 @@ export default function ImageUpload({
                     Klik untuk pilih foto
                   </p>
                   <p className="text-xs text-[#A89880] mt-1">
-                    atau seret & lepas file ke sini
+                    atau seret &amp; lepas file ke sini
                   </p>
-                  <p className="text-xs text-[#A89880]">JPG, PNG, WebP, GIF · Maks. 5MB</p>
+                  <p className="text-xs text-[#A89880]">JPG, PNG, WebP, GIF &middot; Maks. 5MB</p>
                 </div>
               </>
             )}
@@ -219,7 +258,7 @@ export default function ImageUpload({
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept={ALLOWED_TYPES.join(",")}
             className="hidden"
             onChange={handleInputChange}
           />
@@ -238,8 +277,8 @@ export default function ImageUpload({
       )}
 
       {/* Error */}
-      {error && (
-        <p className="mt-2 text-xs text-red-600 font-semibold">⚠ {error}</p>
+      {error && !cropModalOpen && (
+        <p className="mt-2 text-xs text-red-600 font-semibold">&#9888; {error}</p>
       )}
 
       {/* Preview */}
@@ -247,7 +286,6 @@ export default function ImageUpload({
         <div className="mt-3">
           <p className="text-xs text-[#A89880] mb-2 font-medium">Preview Gambar:</p>
           <div className="flex items-start gap-4">
-            {/* Photo preview — portrait 3:4 if aspectRatio given */}
             <div
               className="relative group shrink-0 rounded-xl overflow-hidden border border-[#DDD8D0] shadow-sm bg-[#F5F0E8]"
               style={
@@ -265,7 +303,6 @@ export default function ImageUpload({
                   (e.target as HTMLImageElement).style.display = "none";
                 }}
               />
-              {/* Overlay Actions */}
               <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-1">
                 <button
                   type="button"
@@ -287,22 +324,20 @@ export default function ImageUpload({
               </div>
             </div>
 
-            {/* Info text next to photo */}
             {aspectRatio && (
               <div className="flex flex-col justify-center gap-1 text-xs text-[#6B6560]">
-                <p className="font-semibold text-[#3D2B1F]">Foto berhasil dipilih ✓</p>
-                <p>Rasio: 3:4 (pas foto)</p>
-                <p className="text-[#A89880]">Hover foto untuk<br/>ganti atau hapus</p>
+                <p className="font-semibold text-[#3D2B1F]">Foto berhasil dipilih &#10003;</p>
+                <p>Rasio: {formatAspectLabel(aspectRatio)}</p>
+                <p className="text-[#A89880]">Hover foto untuk<br />ganti atau hapus</p>
               </div>
             )}
           </div>
 
-          {/* File input kept here so 'Ganti Gambar' can trigger it even if dropzone is hidden */}
           {mode === "upload" && (
             <input
               ref={inputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept={ALLOWED_TYPES.join(",")}
               className="hidden"
               onChange={handleInputChange}
             />
@@ -310,14 +345,14 @@ export default function ImageUpload({
         </div>
       )}
 
-
       {/* Crop Modal */}
       {cropModalOpen && imageSrc && aspectRatio && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
             <div className="px-6 py-4 border-b border-[#E8E0D0] flex justify-between items-center bg-[#FAF7F2]">
               <h3 className="font-bold text-[#3D2B1F]">Sesuaikan Gambar</h3>
-              <button 
+              <button
+                type="button"
                 onClick={handleCancelCrop}
                 disabled={uploading}
                 className="text-[#9C8B7A] hover:text-[#C0392B] transition-colors disabled:opacity-50"
@@ -325,7 +360,7 @@ export default function ImageUpload({
                 <X size={20} />
               </button>
             </div>
-            
+
             <div className="relative w-full h-[60vh] bg-black">
               <Cropper
                 image={imageSrc}
@@ -337,7 +372,13 @@ export default function ImageUpload({
                 onZoomChange={setZoom}
               />
             </div>
-            
+
+            {error && (
+              <div className="px-6 py-2 bg-red-50 border-t border-red-100 text-xs text-red-600 font-semibold">
+                &#9888; {error}
+              </div>
+            )}
+
             <div className="p-6 bg-white flex flex-col sm:flex-row gap-4 items-center justify-between border-t border-[#E8E0D0]">
               <div className="w-full sm:w-1/2 flex items-center gap-3">
                 <span className="text-xs font-bold text-[#6B6560]">Zoom</span>
@@ -347,7 +388,7 @@ export default function ImageUpload({
                   min={1}
                   max={3}
                   step={0.1}
-                  aria-labelledby="Zoom"
+                  aria-label="Zoom"
                   onChange={(e) => setZoom(Number(e.target.value))}
                   className="w-full accent-[#B8960C]"
                 />
@@ -370,7 +411,7 @@ export default function ImageUpload({
                   {uploading ? (
                     <><Loader2 size={16} className="animate-spin" /> Memproses...</>
                   ) : (
-                    <><Check size={16} /> Terapkan & Upload</>
+                    <><Check size={16} /> Terapkan &amp; Upload</>
                   )}
                 </button>
               </div>

@@ -36,6 +36,8 @@ const CONTENT_TYPES = [
 export default function TambahKontenPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [quillUploading, setQuillUploading] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const [error, setError] = useState("");
 
   const [form, setForm] = useState({
@@ -45,7 +47,7 @@ export default function TambahKontenPage() {
     massDay: "",
     massType: "Misa Harian",
     body: "",
-    eventDate: "07:00",
+    eventDate: "",
     eventEndDate: "",
     location: "",
     imageUrl: "",
@@ -81,43 +83,75 @@ export default function TambahKontenPage() {
   const [maxPhotosModalMsg, setMaxPhotosModalMsg] = useState("");
   const quillRef = useRef<any>(null);
   
+  const insertImageToEditor = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast.error("File bukan gambar.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Ukuran gambar terlalu besar (maksimal 5MB).");
+      return;
+    }
+
+    setQuillUploading(true);
+    const loadingToast = toast.loading("Mengunggah gambar ke dalam artikel...");
+
+    try {
+      const url = await uploadFile(file);
+      const quill = quillRef.current?.getEditor();
+      if (quill) {
+        const range = quill.getSelection(true);
+        const index = range ? range.index : Math.max(0, quill.getLength() - 1);
+        quill.insertEmbed(index, "image", url);
+        quill.setSelection(index + 1);
+      }
+      toast.success("Gambar berhasil disisipkan", { id: loadingToast });
+    } catch {
+      toast.error("Gagal mengunggah gambar", { id: loadingToast });
+    } finally {
+      setQuillUploading(false);
+    }
+  };
+
   const imageHandler = () => {
     const input = document.createElement("input");
     input.setAttribute("type", "file");
-    input.setAttribute("accept", "image/*");
+    input.setAttribute("accept", "image/jpeg,image/png,image/webp,image/gif");
     input.click();
 
     input.onchange = async () => {
       const file = input.files ? input.files[0] : null;
       if (!file) return;
-
-      // Gunakan state loading yang sudah ada agar tombol simpan dinonaktifkan sementara
-      setLoading(true); 
-      const loadingToast = toast.loading("Mengunggah gambar ke dalam artikel...");
-
-      try {
-        // Panggil fungsi uploadFile Anda yang sudah ada!
-        const url = await uploadFile(file); 
-        
-        // Dapatkan posisi kursor saat ini di editor
-        const quill = quillRef.current?.getEditor();
-        if (quill) {
-          const range = quill.getSelection(true);
-          // Sisipkan gambar menggunakan URL bersih dari server
-          quill.insertEmbed(range.index, "image", url);
-          // Geser kursor ke sebelah kanan gambar
-          quill.setSelection(range.index + 1);
-        }
-        toast.success("Gambar berhasil disisipkan", { id: loadingToast });
-      } catch (err) {
-        toast.error("Gagal mengunggah gambar", { id: loadingToast });
-      } finally {
-        setLoading(false);
-      }
+      await insertImageToEditor(file);
     };
   };
 
-  // 3. Konfigurasi Toolbar (Menu atas pada Editor)
+  const handleEditorPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imageItem = items.find((item) => item.type.startsWith("image/"));
+    let file = imageItem?.getAsFile() || null;
+
+    if (!file && e.clipboardData?.files?.length) {
+      file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/")) || null;
+    }
+
+    if (!file) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    await insertImageToEditor(file);
+  };
+
+  const handleEditorDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    for (const file of files) {
+      await insertImageToEditor(file);
+    }
+  };
   const quillModules = useMemo(() => ({
     toolbar: {
       container: [
@@ -258,6 +292,22 @@ export default function TambahKontenPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (form.type === "MASS_SCHEDULE" && (!form.massDay || !form.eventDate)) {
+      const msg = "Tanggal dan waktu misa wajib diisi.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (form.type === "NEWS" || form.type === "ANNOUNCEMENT") {
+      const plainText = form.body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+      const hasInlineImage = /<img\s/i.test(form.body);
+      if (!plainText && !hasInlineImage) {
+        const msg = "Isi konten / artikel wajib diisi.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
     setLoading(true);
 
     try {
@@ -268,8 +318,18 @@ export default function TambahKontenPage() {
         payload.category = `${payload.massDay}::${payload.massType}`;
       } else if (payload.type === "NEWS") {
         payload.category = "Berita Paroki";
-        // Selalu simpan body sebagai JSON untuk memasukkan html dan coverCaption
-        payload.body = form.body;
+        if (!payload.imageUrl && galleryImages.length > 0) {
+          payload.imageUrl = galleryImages[0];
+        }
+        payload.body =
+          galleryImages.length > 0
+            ? JSON.stringify({
+                html: form.body,
+                images: galleryImages,
+                coverCaption,
+                author,
+              })
+            : form.body;
       } else if (payload.type === "ANNOUNCEMENT") {
         payload.category = "Pengumuman";
         if (!payload.imageUrl && galleryImages.length > 0) {
@@ -344,7 +404,20 @@ export default function TambahKontenPage() {
               <button
                 key={ct.value}
                 type="button"
-                onClick={() => setForm(prev => ({ ...prev, type: ct.value }))}
+                onClick={() =>
+                setForm(prev => ({
+                  ...prev,
+                  type: ct.value,
+                  eventDate:
+                    ct.value === "MASS_SCHEDULE"
+                      ? prev.eventDate.includes(":")
+                        ? prev.eventDate
+                        : "07:00"
+                      : prev.eventDate.includes(":")
+                        ? ""
+                        : prev.eventDate,
+                }))
+              }
                 className={`px-5 py-2.5 rounded-md text-sm font-bold border-2 transition-colors ${
                   form.type === ct.value
                     ? "bg-[#B8960C] border-[#B8960C] text-white"
@@ -433,7 +506,7 @@ export default function TambahKontenPage() {
                   type="date"
                   name="massDay"
                   value={form.massDay}
-                  onChange={handleChange}
+                  onChange={handleChange} required
                   className="w-full h-11 px-4 border border-[#DDD8D0] rounded-md text-sm bg-white focus:border-[#B8960C] focus:ring-1 focus:ring-[#B8960C] outline-none"
                 />
               </div>
@@ -444,7 +517,7 @@ export default function TambahKontenPage() {
                 <select
                   name="massType"
                   value={form.massType}
-                  onChange={handleChange}
+                  onChange={handleChange} required
                   className="w-full h-11 px-4 border border-[#DDD8D0] rounded-md text-sm bg-white focus:border-[#B8960C] focus:ring-1 focus:ring-[#B8960C] outline-none"
                 >
                   <option value="Misa Harian">Misa Harian</option>
@@ -463,7 +536,7 @@ export default function TambahKontenPage() {
                   type="time"
                   name="eventDate"
                   value={form.eventDate}
-                  onChange={handleChange}
+                  onChange={handleChange} required
                   className="w-full h-11 px-4 border border-[#DDD8D0] rounded-md text-sm bg-white focus:border-[#B8960C] focus:ring-1 focus:ring-[#B8960C] outline-none"
                 />
               </div>
@@ -491,7 +564,7 @@ export default function TambahKontenPage() {
               {isMassSchedule ? "Keterangan Tambahan" : "Isi Konten / Artikel"}
               {!isMassSchedule && <span className="text-red-500"> *</span>}
             </label>
-            <div className="bg-white rounded-md mb-12">
+            <div className="bg-white rounded-md mb-12" onPasteCapture={handleEditorPaste} onDropCapture={handleEditorDrop}>
               <ReactQuill 
                 forwardedRef={quillRef} 
                 modules={quillModules}
@@ -619,6 +692,7 @@ export default function TambahKontenPage() {
                             setCropperOpen(true);
                             setZoom(1);
                             setCrop({ x: 0, y: 0 });
+                          setCroppedAreaPixels(null);
                           }}
                           className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#3D2B1F] text-[10px] font-bold hover:bg-[#FDF3D0] transition-colors"
                         >
@@ -675,7 +749,7 @@ export default function TambahKontenPage() {
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
-                onClick={() => !loading && fileInputRef.current?.click()}
+                onClick={() => !loading && !cropping && fileInputRef.current?.click()}
                 className={`relative flex flex-col items-center justify-center gap-3 p-8 border-2 border-dashed rounded-xl cursor-pointer transition-all ${
                   dragging
                     ? "border-[#B8960C] bg-[#FFF8E1]"
@@ -730,13 +804,13 @@ export default function TambahKontenPage() {
             Batal
           </Link>
           <button
-            type="submit"
-            disabled={loading || (isGallery && galleryImages.length === 0)}
-            className="flex items-center gap-2 px-6 py-2.5 bg-[#B8960C] text-white font-bold text-sm rounded-md hover:bg-[#9A7A00] transition-colors shadow-sm disabled:opacity-60"
-          >
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            Simpan & Publikasikan
-          </button>
+          type="submit"
+          disabled={loading || quillUploading || cropping || uploadingCount > 0 || (isGallery && galleryImages.length === 0)}
+          className="flex items-center gap-2 px-6 py-2.5 bg-[#B8960C] text-white font-bold text-sm rounded-md hover:bg-[#9A7A00] transition-colors shadow-sm disabled:opacity-60"
+        >
+          {(loading || quillUploading || uploadingCount > 0) ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+          {quillUploading || uploadingCount > 0 ? "Menunggu Unggahan..." : "Simpan & Publikasikan"}
+        </button>
         </div>
 
       </form>
@@ -749,8 +823,8 @@ export default function TambahKontenPage() {
               <h3 className="font-bold text-[#3D2B1F]">Sesuaikan Gambar</h3>
               <button 
                 type="button"
-                onClick={() => setCropperOpen(false)}
-                className="text-[#9C8B7A] hover:text-[#C0392B] transition-colors"
+                disabled={cropping} onClick={() => setCropperOpen(false)}
+                className="text-[#9C8B7A] hover:text-[#C0392B] transition-colors disabled:opacity-50"
               >
                 <X size={20} />
               </button>
@@ -759,6 +833,7 @@ export default function TambahKontenPage() {
             <div className="relative w-full h-[50vh] bg-black">
               <Cropper
                 image={cropImageSrc}
+                mediaProps={{ crossOrigin: "anonymous" }}
                 crop={crop}
                 zoom={zoom}
                 aspect={cropAspectRatio}
@@ -825,16 +900,16 @@ export default function TambahKontenPage() {
               <div className="flex items-center gap-3 justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => setCropperOpen(false)}
-                  className="px-4 py-2 text-sm font-bold text-[#6B6560] bg-[#F5F0E8] hover:bg-[#E8E0D0] rounded-lg transition-colors"
+                  disabled={cropping} onClick={() => setCropperOpen(false)}
+                  className="px-4 py-2 text-sm font-bold text-[#6B6560] bg-[#F5F0E8] hover:bg-[#E8E0D0] rounded-lg transition-colors disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!cropImageSrc || !croppedAreaPixels || cropTargetIdx === null) return;
-                    setLoading(true);
+                    if (!cropImageSrc || !croppedAreaPixels || cropTargetIdx === null || cropping) return;
+                    setCropping(true);
                     try {
                       const croppedFile = await getCroppedImg(cropImageSrc, croppedAreaPixels, 0);
                       if (!croppedFile) throw new Error("Gagal memproses gambar");
@@ -849,12 +924,17 @@ export default function TambahKontenPage() {
                       console.error(e);
                       toast.error("Gagal memotong gambar.");
                     } finally {
-                      setLoading(false);
+                      setCropping(false);
                     }
                   }}
-                  className="px-6 py-2 text-sm font-bold text-white bg-[#2D6A4F] hover:bg-[#1f4a37] rounded-lg transition-colors flex items-center justify-center gap-2"
+                  disabled={cropping}
+                  className="px-6 py-2 text-sm font-bold text-white bg-[#2D6A4F] hover:bg-[#1f4a37] rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
-                  Terapkan Crop
+                  {cropping ? (
+                    <><Loader2 size={16} className="animate-spin" /> Memproses...</>
+                  ) : (
+                    "Terapkan Crop"
+                  )}
                 </button>
               </div>
             </div>
@@ -875,7 +955,7 @@ export default function TambahKontenPage() {
             style={{ width: "100%", maxWidth: 460, animation: "scaleIn 200ms ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button
+            <button type="button"
               onClick={() => setShowMaxPhotosModal(false)}
               className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-[#9C8B7A] hover:bg-[#F5F0E8] hover:text-[#3D2B1F] transition-colors"
             >
@@ -896,7 +976,7 @@ export default function TambahKontenPage() {
               </p>
             </div>
             <div className="px-8 pb-8 pt-4">
-              <button
+              <button type="button"
                 onClick={() => setShowMaxPhotosModal(false)}
                 className="w-full px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#B8960C] hover:bg-[#9A7A00] transition-colors"
               >
