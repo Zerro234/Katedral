@@ -8,6 +8,7 @@ import ImageUpload from "@/components/admin/ImageUpload";
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
 import getCroppedImg from "@/lib/cropImage";
+import { compressImageToWebP } from "@/lib/compress-image";
 import { toast } from "sonner";
 import { createPortal } from "react-dom";
 
@@ -231,8 +232,12 @@ export default function EditKontenClient({ content }: { content: ContentItem }) 
   };
 
   const uploadFile = async (file: File): Promise<string> => {
+    const compressedFile = await compressImageToWebP(file, {
+      maxDimension: 1280,
+      quality: 0.8,
+    });
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", compressedFile);
     const res = await fetch("/api/admin/upload", {
       method: "POST",
       body: formData,

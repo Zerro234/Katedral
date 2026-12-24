@@ -6,6 +6,13 @@ import { nanoid } from "nanoid";
 
 const BUCKET = "katedral-media";
 
+const ALLOWED_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -17,7 +24,10 @@ export async function POST(req: NextRequest) {
   try {
     // Auth check — admin dan couple
     const session = await auth.api.getSession({ headers: await headers() });
-    if (!session || (session.user.role !== "ADMIN" && session.user.role !== "COUPLE")) {
+    if (
+      !session ||
+      (session.user.role !== "ADMIN" && session.user.role !== "COUPLE")
+    ) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -28,16 +38,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Tidak ada file" }, { status: 400 });
     }
 
-    // Validate type
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!allowedTypes.includes(file.type)) {
+    // Validasi tipe & tentukan ekstensi aman dari MIME type
+    const uploadExt = ALLOWED_EXTENSIONS[file.type];
+    if (!uploadExt) {
       return NextResponse.json(
         { error: "Tipe file tidak didukung. Gunakan JPG, PNG, WebP, atau GIF." },
         { status: 400 }
       );
     }
 
-    // Max 10MB (kita kompres, jadi naikkan limit sedikit untuk kenyamanan upload)
+    // Tetap 10MB sebagai batas aman (mis. untuk GIF atau fallback browser lama)
     if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json(
         { error: "Ukuran file maksimal 10MB." },
@@ -45,22 +55,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawBuffer = Buffer.from(await file.arrayBuffer());
-    const ext = file.name.split(".").pop() || "jpg";
-
-    // ── Langsung upload tanpa Sharp ──────────────────────────
-    const uploadBuffer = rawBuffer;
-    const uploadContentType = file.type;
-    const uploadExt = ext;
-
+    // Kompresi dilakukan di browser sebelum dikirim ke endpoint ini
+    const uploadBytes = new Uint8Array(await file.arrayBuffer());
     const supabase = getSupabaseAdmin();
-
-    // Ensure bucket exists
-    const { data: buckets } = await supabase.storage.listBuckets();
-    const bucketExists = buckets?.some((b) => b.name === BUCKET);
-    if (!bucketExists) {
-      await supabase.storage.createBucket(BUCKET, { public: true });
-    }
 
     // Generate unique filename
     const filename = `${nanoid()}.${uploadExt}`;
@@ -68,8 +65,9 @@ export async function POST(req: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(path, uploadBuffer, {
-        contentType: uploadContentType,
+      .upload(path, uploadBytes, {
+        contentType: file.type,
+        cacheControl: "31536000", // cache 1 tahun (aman karena nama file unik)
         upsert: false,
       });
 

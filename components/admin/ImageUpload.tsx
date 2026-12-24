@@ -5,6 +5,7 @@ import { Upload, X, Image as ImageIcon, Loader2, Link, Check } from "lucide-reac
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
 import getCroppedImg from "@/lib/cropImage";
+import { compressImageToWebP } from "@/lib/compress-image";
 
 interface ImageUploadProps {
   value: string;
@@ -14,6 +15,7 @@ interface ImageUploadProps {
   placeholder?: string;
   aspectRatio?: number;
   helpText?: string;
+  maxDimension?: number;
 }
 
 export default function ImageUpload({
@@ -24,6 +26,7 @@ export default function ImageUpload({
   placeholder = "https://example.com/gambar.jpg",
   aspectRatio,
   helpText,
+  maxDimension = 1280,
 }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -42,8 +45,12 @@ export default function ImageUpload({
     setError("");
     setUploading(true);
     try {
+      const compressedFile = await compressImageToWebP(file, {
+        maxDimension,
+        quality: 0.8,
+      });
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", compressedFile);
       const res = await fetch("/api/admin/upload", {
         method: "POST",
         body: formData,
