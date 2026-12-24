@@ -7,9 +7,12 @@ import { sendMail, templateVerifikasi, templateResetSandi, templateSelamatDatang
 export const auth = betterAuth({
   baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
   trustedOrigins: [
-    "https://katedralpontianak.my.id",
-    "https://www.katedralpontianak.my.id",
+    "https://katedralpontianak.com",
+    "https://www.katedralpontianak.com",
     "http://localhost:3000",
+    ...(process.env.EXTRA_TRUSTED_ORIGIN
+      ? [process.env.EXTRA_TRUSTED_ORIGIN]
+      : []),
   ],
   database: drizzleAdapter(db, {
     provider: "pg",

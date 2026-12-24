@@ -1,8 +1,15 @@
 import { Resend } from "resend";
 
-// ── Resend Client ───────────────────────────────────────────────────────────
-const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM_EMAIL = "Katedral Santo Yosef <noreply@katedralpontianak.my.id>";
+// ── Resend Client (Lazy Init untuk Cloudflare Workers) ──────────────────────
+const FROM_EMAIL = "Katedral Santo Yosef <noreply@katedralpontianak.com>";
+
+function getResend() {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    throw new Error("RESEND_API_KEY belum dikonfigurasi");
+  }
+  return new Resend(apiKey);
+}
 
 // ── Generic send helper ────────────────────────────────────────────────────
 export async function sendMail({
@@ -14,6 +21,7 @@ export async function sendMail({
   subject: string;
   html: string;
 }) {
+  const resend = getResend();
   const { error } = await resend.emails.send({
     from: FROM_EMAIL,
     to,
@@ -24,7 +32,6 @@ export async function sendMail({
     throw new Error(`Resend error: ${error.message}`);
   }
 }
-
 
 // ── Email Templates ────────────────────────────────────────────────────────
 

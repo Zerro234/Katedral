@@ -23,7 +23,7 @@ import {
 const STAGE_NAMES = [
   "Pengisian Profil",
   "KPP",
-  "Pemberkasan Dokumen",
+  "Penyerahan Dokumen",
   "Kanonik",
   "Selesai (Menunggu Pemberkatan)"
 ];
