@@ -9,9 +9,9 @@ type NewsItem = {
   id: string;
   title: string;
   slug: string | null;
-  body: string | null;
+  excerpt: string;
   imageUrl: string | null;
-  createdAt: Date | null;
+  formattedDate: string;
   category: string | null;
 };
 
@@ -21,46 +21,16 @@ function SafeImage({ src, alt, className }: { src: string; alt: string; classNam
   if (error) return null;
 
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt={alt}
       className={className}
       onError={() => setError(true)}
       loading="lazy"
+      decoding="async"
     />
   );
-}
-
-
-/** Strip HTML tags and decode common entities for plain-text card preview */
-/** Strip HTML tags and decode common entities for plain-text card preview */
-function stripHtml(rawBody: string | null): string {
-  if (!rawBody) return "";
-
-  let textToStrip = rawBody;
-
-  // 1. Coba baca sebagai JSON terlebih dahulu
-  try {
-    const parsed = JSON.parse(rawBody);
-    if (parsed && typeof parsed === "object" && "html" in parsed) {
-      textToStrip = parsed.html || ""; 
-    }
-  } catch {
-    // Jika gagal dibaca sebagai JSON (berarti data lama), biarkan apa adanya
-    textToStrip = rawBody;
-  }
-
-  // 2. Bersihkan teks dari tag HTML dan karakter khusus
-  return textToStrip
-    .replace(/<[^>]+>/g, " ")        // remove all HTML tags
-    .replace(/&nbsp;/g, " ")         // decode &nbsp;
-    .replace(/&amp;/g, "&")          // decode &amp;
-    .replace(/&lt;/g, "<")           // decode &lt;
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")            // collapse extra whitespace
-    .trim();
 }
 
 export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
@@ -68,10 +38,8 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  // Kategori hardcoded sesuai kesepakatan agar stabil dan tidak terpengaruh data kotor
   const categories = ["Semua Berita", "Berita Paroki", "Pengumuman"];
 
-  // Filter + pagination
   const { filteredNews, totalPages } = useMemo(() => {
     const filtered = allNews.filter((news) => {
       if (activeCategory === "Semua Berita") return true;
@@ -109,18 +77,18 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
           const isActive = activeCategory === category;
           return (
             <button
+              type="button"
               key={category}
               onClick={() => handleCategoryClick(category)}
               className={cn(
-                "px-5 py-2 text-[13px] font-semibold rounded-full transition-all duration-200",
+                "px-5 py-2 text-[13px] font-semibold rounded-full transition-all duration-200 cursor-pointer",
                 isActive
                   ? "text-white shadow-sm"
-                  : "border text-[#6B5744] hover:bg-[#F5F0E8] hover:border-[#B8960C]/40"
+                  : "text-[#6B5744] hover:bg-[#F5F0E8] hover:border-[#B8960C]/40"
               )}
               style={{
                 background: isActive ? "#2C1F14" : "#FFFFFF",
-                borderColor: isActive ? "transparent" : "#E8E0D0",
-                border: isActive ? "none" : "1px solid #E8E0D0",
+                border: isActive ? "1px solid transparent" : "1px solid #E8E0D0",
               }}
             >
               {category}
@@ -156,13 +124,8 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
       {/* ── News Grid ── */}
       {paginatedNews.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-          {paginatedNews.map((news, idx) => (
-            <Link
-              href={`/berita/${news.slug}`}
-              key={news.id}
-              className="group block h-full"
-              style={{ animationDelay: `${idx * 40}ms` }}
-            >
+          {paginatedNews.map((news, idx) => {
+            const card = (
               <article className="card-sacred h-full flex flex-col overflow-hidden">
                 {/* Thumbnail */}
                 <div
@@ -171,7 +134,12 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
                 >
                   <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-[#F5F0E8] z-0">
                     <Church size={40} style={{ color: "#D5C6AF", marginBottom: "8px" }} />
-                    <span className="text-xs font-medium uppercase tracking-wider text-center" style={{ color: "#A89880" }}>Katedral Santo Yosef</span>
+                    <span
+                      className="text-xs font-medium uppercase tracking-wider text-center"
+                      style={{ color: "#A89880" }}
+                    >
+                      Katedral Santo Yosef
+                    </span>
                   </div>
                   {news.imageUrl && (
                     <SafeImage
@@ -210,7 +178,7 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
                     className="text-[13px] leading-relaxed line-clamp-3 flex-1 mb-5"
                     style={{ color: "#6B5744" }}
                   >
-                    {stripHtml(news.body)}
+                    {news.excerpt}
                   </p>
 
                   {/* Footer */}
@@ -223,28 +191,42 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
                       style={{ color: "#9C8B7A" }}
                     >
                       <CalendarDays size={12} />
-                      <span>
-                        {new Date(news.createdAt || new Date()).toLocaleDateString("id-ID", {
-                          day: "numeric",
-                          month: "long",
-                          year: "numeric",
-                        })}
-                      </span>
+                      <span>{news.formattedDate}</span>
                     </div>
-                    <span
-                      className="text-[12px] font-bold transition-all group-hover:underline"
-                      style={{ color: "#B8960C" }}
-                    >
-                      Baca →
-                    </span>
+                    {news.slug && (
+                      <span
+                        className="text-[12px] font-bold transition-all group-hover:underline"
+                        style={{ color: "#B8960C" }}
+                      >
+                        Baca →
+                      </span>
+                    )}
                   </div>
                 </div>
               </article>
-            </Link>
-          ))}
+            );
+
+            if (!news.slug) {
+              return (
+                <div key={news.id} className="h-full" style={{ animationDelay: `${idx * 40}ms` }}>
+                  {card}
+                </div>
+              );
+            }
+
+            return (
+              <Link
+                href={`/berita/${encodeURIComponent(news.slug)}`}
+                key={news.id}
+                className="group block h-full"
+                style={{ animationDelay: `${idx * 40}ms` }}
+              >
+                {card}
+              </Link>
+            );
+          })}
         </div>
       ) : (
-        /* Empty State */
         <div
           className="text-center py-24 rounded-xl"
           style={{
@@ -270,8 +252,9 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
           </p>
           {activeCategory !== "Semua Berita" && (
             <button
+              type="button"
               onClick={() => handleCategoryClick("Semua Berita")}
-              className="mt-6 px-6 py-2.5 text-[13px] font-semibold rounded-full text-white transition-colors hover:opacity-90"
+              className="mt-6 px-6 py-2.5 text-[13px] font-semibold rounded-full text-white transition-colors hover:opacity-90 cursor-pointer"
               style={{ background: "#B8960C" }}
             >
               Lihat Semua Berita
@@ -283,11 +266,11 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
       {/* ── Pagination Controls ── */}
       {totalPages > 1 && (
         <div className="mt-14 flex justify-center items-center gap-2">
-          {/* Prev */}
           <button
+            type="button"
             onClick={() => handlePageChange(currentPage - 1)}
             disabled={currentPage === 1}
-            className="w-10 h-10 rounded-lg flex items-center justify-center border transition-all disabled:opacity-40"
+            className="w-10 h-10 rounded-lg flex items-center justify-center border transition-all disabled:opacity-40 cursor-pointer"
             style={{
               background: "#FFFFFF",
               borderColor: "#E8E0D0",
@@ -297,7 +280,6 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
             <ArrowLeft size={16} />
           </button>
 
-          {/* Page Numbers */}
           {Array.from({ length: totalPages }).map((_, i) => {
             const page = i + 1;
             const isCurrentPage = currentPage === page;
@@ -312,9 +294,10 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
             if (isVisible) {
               return (
                 <button
+                  type="button"
                   key={page}
                   onClick={() => handlePageChange(page)}
-                  className="w-10 h-10 rounded-lg font-semibold text-[14px] flex items-center justify-center border transition-all"
+                  className="w-10 h-10 rounded-lg font-semibold text-[14px] flex items-center justify-center border transition-all cursor-pointer"
                   style={{
                     background: isCurrentPage ? "#2C1F14" : "#FFFFFF",
                     color: isCurrentPage ? "#FFFFFF" : "#6B5744",
@@ -335,11 +318,11 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
             return null;
           })}
 
-          {/* Next */}
           <button
+            type="button"
             onClick={() => handlePageChange(currentPage + 1)}
             disabled={currentPage === totalPages}
-            className="w-10 h-10 rounded-lg flex items-center justify-center border transition-all disabled:opacity-40"
+            className="w-10 h-10 rounded-lg flex items-center justify-center border transition-all disabled:opacity-40 cursor-pointer"
             style={{
               background: "#FFFFFF",
               borderColor: "#E8E0D0",

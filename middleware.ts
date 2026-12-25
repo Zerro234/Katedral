@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Get session from Better Auth
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+  try {
+    session = await auth.api.getSession({
+      headers: request.headers,
+    });
+  } catch (err) {
+    console.error("Middleware getSession error:", err);
+    if (
+      pathname.startsWith("/dasbor") ||
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/romo")
+    ) {
+      return NextResponse.redirect(new URL("/masuk", request.url));
+    }
+    return NextResponse.next();
+  }
 
   const isLoggedIn = !!session;
   const userRole = session?.user?.role as string | undefined;
 
-  // ============================================
-  // Auth pages: redirect to dashboard if already logged in
-  // ============================================
   if (
     pathname.startsWith("/masuk") ||
     pathname.startsWith("/daftar") ||
@@ -27,9 +35,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ============================================
-  // Protected routes: redirect to login if not authenticated
-  // ============================================
   const isProtectedRoute =
     pathname.startsWith("/dasbor") ||
     pathname.startsWith("/admin") ||
@@ -39,37 +44,21 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/masuk", request.url));
   }
 
-  // ============================================
-  // Role-based access control
-  // ============================================
-
-  // /dasbor/* — only COUPLE
-  if (pathname.startsWith("/dasbor")) {
-    if (userRole !== "COUPLE") {
-      return redirectToDashboard(request, userRole);
-    }
+  if (pathname.startsWith("/dasbor") && userRole !== "COUPLE") {
+    return redirectToDashboard(request, userRole);
   }
 
-  // /admin/* — only ADMIN
-  if (pathname.startsWith("/admin")) {
-    if (userRole !== "ADMIN") {
-      return redirectToDashboard(request, userRole);
-    }
+  if (pathname.startsWith("/admin") && userRole !== "ADMIN") {
+    return redirectToDashboard(request, userRole);
   }
 
-  // /romo/* — only PRIEST
-  if (pathname.startsWith("/romo")) {
-    if (userRole !== "PRIEST") {
-      return redirectToDashboard(request, userRole);
-    }
+  if (pathname.startsWith("/romo") && userRole !== "PRIEST") {
+    return redirectToDashboard(request, userRole);
   }
 
   return NextResponse.next();
 }
 
-/**
- * Redirect user to their role-appropriate dashboard
- */
 function redirectToDashboard(
   request: NextRequest,
   role: string | undefined
@@ -86,7 +75,7 @@ function redirectToDashboard(
 }
 
 export const config = {
-  runtime: "nodejs", // Required for Better Auth API calls
+  runtime: "nodejs",
   matcher: [
     "/dasbor/:path*",
     "/admin/:path*",

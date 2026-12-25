@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 
 export default function Error({
   error,
@@ -13,6 +12,14 @@ export default function Error({
   useEffect(() => {
     console.error("App error boundary:", error);
   }, [error]);
+
+  const handleRetry = () => {
+    if (typeof window !== "undefined") {
+      window.location.reload();
+      return;
+    }
+    reset();
+  };
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center bg-[#FAF7F2] px-4 py-16">
@@ -51,17 +58,18 @@ export default function Error({
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <button
             type="button"
-            onClick={() => reset()}
-            className="px-5 py-2.5 rounded-lg bg-[#B8960C] hover:bg-[#9A7A00] text-white text-sm font-bold transition-colors"
+            onClick={handleRetry}
+            className="px-5 py-2.5 rounded-lg bg-[#B8960C] hover:bg-[#9A7A00] text-white text-sm font-bold transition-colors cursor-pointer"
           >
             Coba Lagi
           </button>
-          <Link
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a
             href="/"
             className="px-5 py-2.5 rounded-lg border border-[#DDD8D0] hover:bg-[#FAF7F2] text-[#6B6560] text-sm font-bold transition-colors"
           >
             Kembali ke Beranda
-          </Link>
+          </a>
         </div>
       </div>
     </div>
