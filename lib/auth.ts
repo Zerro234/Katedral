@@ -100,6 +100,11 @@ export const auth = betterAuth({
       },
     },
   },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+    },
+  },
   session: {
     // Include role in session for easy access
     expiresIn: 60 * 60 * 24 * 7, // 7 days

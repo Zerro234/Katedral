@@ -53,7 +53,7 @@ export function Navbar() {
         <div className="flex justify-between items-center h-[72px]">
 
           {/* ── Logo ── */}
-          <Link href="/" className="flex items-center gap-3 group flex-shrink-0">
+          <Link prefetch={false} href="/" className="flex items-center gap-3 group flex-shrink-0">
               <div
                 className="w-14 h-14 md:w-16 md:h-16 flex items-center justify-center transition-colors duration-500 flex-shrink-0"
                 style={{
@@ -94,7 +94,7 @@ export function Navbar() {
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
-                <Link
+                <Link prefetch={false}
                   key={link.href}
                   href={link.href}
                   className={cn(
@@ -123,7 +123,7 @@ export function Navbar() {
 
             {/* CTA Masuk */}
             {session?.user ? (
-              <Link
+              <Link prefetch={false}
                 href={(session.user as { role?: string }).role === "ADMIN" ? "/admin/ringkasan" : "/dasbor"}
                 className={cn(
                   "px-5 py-2 text-[13px] font-semibold rounded-lg transition-all duration-200 border",
@@ -135,7 +135,7 @@ export function Navbar() {
                 Halo, {session.user.name}
               </Link>
             ) : (
-              <Link
+              <Link prefetch={false}
                 href="/masuk"
                 className={cn(
                   "px-5 py-2 text-[13px] font-semibold rounded-lg transition-all duration-200 border",
@@ -173,7 +173,7 @@ export function Navbar() {
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
-              <Link
+              <Link prefetch={false}
                 key={link.href}
                 href={link.href}
                 className={cn(
@@ -190,7 +190,7 @@ export function Navbar() {
           {session?.user ? (
             <>
               <div className="h-px bg-[#E8E0D0] my-2" />
-              <Link
+              <Link prefetch={false}
                 href={(session.user as { role?: string }).role === "ADMIN" ? "/admin/ringkasan" : "/dasbor"}
                 className="block px-4 py-3 rounded-lg text-[14px] font-semibold text-center bg-[#B8960C] text-white hover:bg-[#9A7A0A] transition-colors"
               >
@@ -200,7 +200,7 @@ export function Navbar() {
           ) : (
             <>
               <div className="h-px bg-[#E8E0D0] my-2" />
-              <Link
+              <Link prefetch={false}
                 href="/masuk"
                 className="block px-4 py-3 rounded-lg text-[14px] font-semibold text-center border border-[#B8960C] text-[#B8960C] hover:bg-[#FDF3D0] transition-colors"
               >

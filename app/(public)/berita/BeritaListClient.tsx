@@ -216,7 +216,7 @@ export default function BeritaListClient({ allNews }: { allNews: NewsItem[] }) {
 
             return (
               <Link
-                href={`/berita/${encodeURIComponent(news.slug)}`}
+                prefetch={false} href={`/berita/${encodeURIComponent(news.slug)}`}
                 key={news.id}
                 className="group block h-full"
                 style={{ animationDelay: `${idx * 40}ms` }}
