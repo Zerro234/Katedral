@@ -161,7 +161,7 @@ export const columns: ColumnDef<App>[] = [
     cell: ({ row }) => {
       return (
         <div className="text-right">
-          <Link href={`/admin/pernikahan/${row.original.id}`}
+          <Link prefetch={false} href={`/admin/pernikahan/${row.original.id}`}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-[12px] font-bold border transition-all hover:bg-[#FDF3D0]"
             style={{ color: "#B8960C", borderColor: "#E8D070" }}>
             Kelola <ArrowRight size={13} />
