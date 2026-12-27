@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/session";
 import { SidebarUser } from "@/components/layout/sidebar-user";
 import { HeaderBar } from "@/components/layout/header-bar";
 
@@ -9,15 +8,9 @@ export default async function DasborLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await getCachedSession();
 
-  if (!session) {
-    redirect("/masuk");
-  }
-
-  if (session.user.role !== "COUPLE") {
+  if (!session || session.user.role !== "COUPLE") {
     redirect("/masuk");
   }
 
