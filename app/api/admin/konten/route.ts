@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { contents } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { createClient } from "@supabase/supabase-js";
 import { nanoid } from "nanoid";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    throw new Error("Supabase env vars not configured");
+  }
+  return createClient(url, key, { auth: { persistSession: false } });
+}
 
 // Helper to create slug from title
 function createSlug(title: string): string {
@@ -27,9 +34,13 @@ function extractErrorDetail(err: unknown): { message: string; code?: string } {
   const e = err as {
     message?: string;
     code?: string;
+    details?: string;
+    hint?: string;
     cause?: { message?: string; code?: string };
   };
-  const message = (e.cause?.message || e.message || "Unknown error").slice(0, 300);
+  const baseMsg = e.cause?.message || e.message || "Unknown error";
+  const extra = e.details ? ` (${e.details})` : "";
+  const message = `${baseMsg}${extra}`.slice(0, 300);
   const code = e.cause?.code || e.code;
   return {
     message,
@@ -51,6 +62,7 @@ function safeRevalidate() {
 // POST: Create new content
 export async function POST(req: NextRequest) {
   let step = "auth";
+  let payloadKB = 0;
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session || session.user.role !== "ADMIN") {
@@ -71,6 +83,9 @@ export async function POST(req: NextRequest) {
       imageCaption,
       author,
     } = body;
+
+    const normalizedBody = typeof contentBody === "string" ? contentBody : "";
+    payloadKB = Math.round(normalizedBody.length / 1024);
 
     if (!title || !type) {
       return NextResponse.json(
@@ -95,14 +110,15 @@ export async function POST(req: NextRequest) {
     }
 
     step = "db-insert";
-    const now = new Date();
-    const newContent = await db
-      .insert(contents)
-      .values({
+    const nowIso = new Date().toISOString();
+    const supabase = getSupabaseAdmin();
+    const { data: newContent, error: insertError } = await supabase
+      .from("contents")
+      .insert({
         id: nanoid(),
         title,
         slug: createSlug(title),
-        body: contentBody || "",
+        body: normalizedBody,
         type,
         category: category || null,
         eventDate: eventDate || null,
@@ -112,17 +128,20 @@ export async function POST(req: NextRequest) {
         imageCaption: imageCaption || null,
         author: author || "Sekretariat Paroki",
         createdBy: session.user.id,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       })
-      .returning();
+      .select()
+      .single();
+
+    if (insertError) throw insertError;
 
     step = "revalidate";
     const reval = safeRevalidate();
 
     return NextResponse.json({
       success: true,
-      content: newContent[0],
+      content: newContent,
       ...(reval.revalidated ? {} : { revalidateWarning: reval.revalidateError }),
     });
   } catch (err) {
@@ -130,8 +149,9 @@ export async function POST(req: NextRequest) {
     console.error(`POST /api/admin/konten failed at [${step}]:`, err);
     return NextResponse.json(
       {
-        error: `Gagal menyimpan konten [${step}]: ${detail.message}${detail.code ? ` (code: ${detail.code})` : ""}`,
+        error: `Gagal menyimpan konten [${step}, ${payloadKB}KB]: ${detail.message}${detail.code ? ` (code: ${detail.code})` : ""}`,
         step,
+        payloadKB,
         ...(detail.code ? { code: detail.code } : {}),
       },
       { status: 500 }
@@ -142,6 +162,7 @@ export async function POST(req: NextRequest) {
 // PUT: Update existing content
 export async function PUT(req: NextRequest) {
   let step = "auth";
+  let payloadKB = 0;
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session || session.user.role !== "ADMIN") {
@@ -164,9 +185,19 @@ export async function PUT(req: NextRequest) {
       author,
     } = body;
 
+    const normalizedBody = typeof contentBody === "string" ? contentBody : "";
+    payloadKB = Math.round(normalizedBody.length / 1024);
+
     if (!id) {
       return NextResponse.json(
         { error: "ID konten tidak ditemukan." },
+        { status: 400 }
+      );
+    }
+
+    if (!title || !type) {
+      return NextResponse.json(
+        { error: "Judul dan tipe konten wajib diisi." },
         { status: 400 }
       );
     }
@@ -187,11 +218,12 @@ export async function PUT(req: NextRequest) {
     }
 
     step = "db-update";
-    await db
-      .update(contents)
-      .set({
+    const supabase = getSupabaseAdmin();
+    const { data: updated, error: updateError } = await supabase
+      .from("contents")
+      .update({
         title,
-        body: contentBody || "",
+        body: normalizedBody,
         type,
         category: category || null,
         eventDate: eventDate || null,
@@ -200,9 +232,19 @@ export async function PUT(req: NextRequest) {
         imageUrl: imageUrl || null,
         imageCaption: imageCaption || null,
         author: author || "Sekretariat Paroki",
-        updatedAt: new Date(),
+        updatedAt: new Date().toISOString(),
       })
-      .where(eq(contents.id, id));
+      .eq("id", id)
+      .select("id");
+
+    if (updateError) throw updateError;
+
+    if (!updated || updated.length === 0) {
+      return NextResponse.json(
+        { error: "Konten tidak ditemukan atau sudah dihapus." },
+        { status: 404 }
+      );
+    }
 
     step = "revalidate";
     const reval = safeRevalidate();
@@ -216,8 +258,9 @@ export async function PUT(req: NextRequest) {
     console.error(`PUT /api/admin/konten failed at [${step}]:`, err);
     return NextResponse.json(
       {
-        error: `Gagal menyimpan perubahan [${step}]: ${detail.message}${detail.code ? ` (code: ${detail.code})` : ""}`,
+        error: `Gagal menyimpan perubahan [${step}, ${payloadKB}KB]: ${detail.message}${detail.code ? ` (code: ${detail.code})` : ""}`,
         step,
+        payloadKB,
         ...(detail.code ? { code: detail.code } : {}),
       },
       { status: 500 }
@@ -246,7 +289,13 @@ export async function DELETE(req: NextRequest) {
     }
 
     step = "db-delete";
-    await db.delete(contents).where(eq(contents.id, id));
+    const supabase = getSupabaseAdmin();
+    const { error: deleteError } = await supabase
+      .from("contents")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) throw deleteError;
 
     step = "revalidate";
     const reval = safeRevalidate();
