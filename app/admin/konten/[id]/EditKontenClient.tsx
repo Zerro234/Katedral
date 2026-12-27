@@ -153,8 +153,13 @@ export default function EditKontenClient({ content }: { content: ContentItem }) 
       toast.error("File bukan gambar.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Ukuran gambar terlalu besar (maksimal 5MB).");
+    const maxInputSize = file.type === "image/gif" ? 5 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (file.size > maxInputSize) {
+      toast.error(
+        file.type === "image/gif"
+          ? "Ukuran GIF terlalu besar (maksimal 5MB)."
+          : "Ukuran gambar terlalu besar (maksimal 20MB sebelum kompresi)."
+      );
       return;
     }
 
@@ -294,8 +299,13 @@ export default function EditKontenClient({ content }: { content: ContentItem }) 
         toast.error(`File ${file.name} bukan gambar.`);
         return false;
       }
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error(`File ${file.name} terlalu besar (maksimal 5MB).`);
+      const maxInputSize = file.type === "image/gif" ? 5 * 1024 * 1024 : 20 * 1024 * 1024;
+      if (file.size > maxInputSize) {
+        toast.error(
+          file.type === "image/gif"
+            ? `File GIF ${file.name} terlalu besar (maksimal 5MB).`
+            : `File ${file.name} terlalu besar (maksimal 20MB sebelum kompresi).`
+        );
         return false;
       }
       return true;
@@ -762,7 +772,7 @@ export default function EditKontenClient({ content }: { content: ContentItem }) 
                 <p className="text-[#A89880] mt-1">
                   atau seret & lepas file ke sini (Bisa pilih banyak sekaligus, maks 10)
                 </p>
-                <p className="text-[#A89880]">JPG, PNG, WebP, GIF · Maks. 5MB per file</p>
+                <p className="text-[#A89880]">JPG, PNG, WebP (otomatis ke WebP, maks. 20MB) · GIF maks. 5MB per file</p>
               </div>
               <input
                 ref={fileInputRef}

@@ -7,7 +7,9 @@ import type { Area } from "react-easy-crop";
 import getCroppedImg from "@/lib/cropImage";
 import { compressImageToWebP } from "@/lib/compress-image";
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_INPUT_FILE_SIZE = 20 * 1024 * 1024; // 20MB sebelum kompresi otomatis ke WebP
+const MAX_GIF_FILE_SIZE = 5 * 1024 * 1024; // GIF animasi tidak dikompresi canvas
+const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // Batas aman sesuai /api/admin/upload
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 function formatAspectLabel(ratio: number): string {
@@ -16,6 +18,12 @@ function formatAspectLabel(ratio: number): string {
   if (Math.abs(ratio - 16 / 9) < 0.01) return "16:9";
   if (Math.abs(ratio - 1) < 0.01) return "1:1 (persegi)";
   return `${ratio.toFixed(2)}:1`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 interface ImageUploadProps {
@@ -27,6 +35,7 @@ interface ImageUploadProps {
   aspectRatio?: number;
   helpText?: string;
   maxDimension?: number;
+  quality?: number;
   onUploadingChange?: (uploading: boolean) => void;
 }
 
@@ -39,12 +48,15 @@ export default function ImageUpload({
   aspectRatio,
   helpText,
   maxDimension = 1280,
+  quality = 0.8,
   onUploadingChange,
 }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const originalFileSizeRef = useRef<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [uploadStats, setUploadStats] = useState<string | null>(null);
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const [dragging, setDragging] = useState(false);
 
@@ -82,8 +94,15 @@ export default function ImageUpload({
     try {
       const compressedFile = await compressImageToWebP(file, {
         maxDimension,
-        quality: 0.8,
+        quality,
       });
+
+      if (compressedFile.size > MAX_UPLOAD_SIZE) {
+        throw new Error(
+          `Hasil optimasi masih ${formatFileSize(compressedFile.size)} (maksimal 10MB). Gunakan gambar yang lebih kecil.`
+        );
+      }
+
       const formData = new FormData();
       formData.append("file", compressedFile);
       const res = await fetch("/api/admin/upload", {
@@ -92,10 +111,23 @@ export default function ImageUpload({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload gagal");
+
+      const originalSize = originalFileSizeRef.current ?? file.size;
+      if (compressedFile.size < originalSize) {
+        const savedPct = Math.round((1 - compressedFile.size / originalSize) * 100);
+        const formatTag = compressedFile.type === "image/webp" ? ", WebP" : "";
+        setUploadStats(
+          `Dioptimalkan: ${formatFileSize(originalSize)} → ${formatFileSize(compressedFile.size)} (hemat ${savedPct}%${formatTag})`
+        );
+      } else {
+        setUploadStats(`Ukuran file: ${formatFileSize(compressedFile.size)}`);
+      }
+
       onChange(data.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload gagal");
     } finally {
+      originalFileSizeRef.current = null;
       setUploadingState(false);
       setCropModalOpen(false);
       revokeImageSrc();
@@ -110,12 +142,21 @@ export default function ImageUpload({
       return;
     }
 
-    if (file.size > MAX_FILE_SIZE) {
-      setError("Ukuran file terlalu besar. Maksimal 5MB.");
+    const maxAllowed =
+      file.type === "image/gif" ? MAX_GIF_FILE_SIZE : MAX_INPUT_FILE_SIZE;
+    if (file.size > maxAllowed) {
+      setError(
+        file.type === "image/gif"
+          ? "Ukuran file GIF terlalu besar. Maksimal 5MB."
+          : "Ukuran file terlalu besar. Maksimal 20MB sebelum kompresi otomatis."
+      );
       return;
     }
 
-    if (!aspectRatio) {
+    originalFileSizeRef.current = file.size;
+
+    // Jangan lewatkan GIF animasi ke canvas cropper agar animasinya tidak membeku
+    if (!aspectRatio || file.type === "image/gif") {
       handleFile(file);
       return;
     }
@@ -152,6 +193,7 @@ export default function ImageUpload({
 
   const handleClear = () => {
     setError("");
+    setUploadStats(null);
     onChange("");
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -171,6 +213,7 @@ export default function ImageUpload({
       await handleFile(croppedFile);
     } catch (e) {
       console.error(e);
+      originalFileSizeRef.current = null;
       setError("Gagal memotong gambar");
       setUploadingState(false);
     }
@@ -178,6 +221,7 @@ export default function ImageUpload({
 
   const handleCancelCrop = () => {
     setError("");
+    originalFileSizeRef.current = null;
     setCropModalOpen(false);
     revokeImageSrc();
   };
@@ -236,7 +280,7 @@ export default function ImageUpload({
             {uploading && !cropModalOpen ? (
               <>
                 <Loader2 size={32} className="text-[#B8960C] animate-spin" />
-                <p className="text-sm font-semibold text-[#6B6560]">Mengupload...</p>
+                <p className="text-sm font-semibold text-[#6B6560]">Mengoptimalkan &amp; mengupload...</p>
               </>
             ) : (
               <>
@@ -250,7 +294,9 @@ export default function ImageUpload({
                   <p className="text-xs text-[#A89880] mt-1">
                     atau seret &amp; lepas file ke sini
                   </p>
-                  <p className="text-xs text-[#A89880]">JPG, PNG, WebP, GIF &middot; Maks. 5MB</p>
+                  <p className="text-xs text-[#A89880]">
+                    JPG, PNG, WebP (otomatis ke WebP, maks. 20MB) &middot; GIF maks. 5MB
+                  </p>
                 </div>
               </>
             )}
@@ -270,7 +316,10 @@ export default function ImageUpload({
         <input
           type="url"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            setUploadStats(null);
+            onChange(e.target.value);
+          }}
           placeholder={placeholder}
           className="w-full h-11 px-4 border border-[#DDD8D0] rounded-md text-sm focus:border-[#B8960C] focus:ring-1 focus:ring-[#B8960C] outline-none bg-white"
         />
@@ -328,10 +377,17 @@ export default function ImageUpload({
               <div className="flex flex-col justify-center gap-1 text-xs text-[#6B6560]">
                 <p className="font-semibold text-[#3D2B1F]">Foto berhasil dipilih &#10003;</p>
                 <p>Rasio: {formatAspectLabel(aspectRatio)}</p>
+                {uploadStats && (
+                  <p className="font-medium text-[#2D6A4F]">{uploadStats}</p>
+                )}
                 <p className="text-[#A89880]">Hover foto untuk<br />ganti atau hapus</p>
               </div>
             )}
           </div>
+
+          {!aspectRatio && uploadStats && (
+            <p className="mt-2 text-xs font-medium text-[#2D6A4F]">{uploadStats}</p>
+          )}
 
           {mode === "upload" && (
             <input
