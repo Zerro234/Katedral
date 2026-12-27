@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCachedSession } from "@/lib/session";
 import { SidebarAdmin } from "@/components/layout/sidebar-admin";
 import { HeaderBar } from "@/components/layout/header-bar";
 
@@ -9,15 +8,9 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await getCachedSession();
 
-  if (!session) {
-    redirect("/masuk");
-  }
-
-  if (session.user.role !== "ADMIN") {
+  if (!session || session.user.role !== "ADMIN") {
     redirect("/masuk");
   }
 

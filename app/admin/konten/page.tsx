@@ -1,8 +1,7 @@
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { getCachedSession } from "@/lib/session";
+import { withScopedDb } from "@/lib/db";
 import { contents } from "@/lib/db/schema";
-import { desc, asc, eq } from "drizzle-orm";
+import { desc, asc } from "drizzle-orm";
 import Link from "next/link";
 import { PlusCircle, Pencil, Newspaper, CalendarDays } from "lucide-react";
 import { DeleteContentButton } from "./DeleteContentButton";
@@ -21,32 +20,53 @@ type Props = {
 
 export default async function AdminKontenPage(props: Props) {
   const searchParams = await props.searchParams;
-  const filterType = typeof searchParams.type === 'string' ? searchParams.type : 'ALL';
-  const sortDate = typeof searchParams.sort === 'string' ? searchParams.sort : 'desc';
+  const filterType = typeof searchParams.type === "string" ? searchParams.type : "ALL";
+  const sortDate = typeof searchParams.sort === "string" ? searchParams.sort : "desc";
 
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCachedSession();
   if (!session || session.user.role !== "ADMIN") return null;
 
-  const allContents = await db.select()
-    .from(contents)
-    .where(filterType !== 'ALL' ? eq(contents.type, filterType) : undefined)
-    .orderBy(sortDate === 'asc' ? asc(contents.createdAt) : desc(contents.createdAt));
+  // Single lightweight query (no body/imageUrl) for both table rows and stats
+  const allForStats = await withScopedDb((scopedDb) =>
+    scopedDb
+      .select({
+        id: contents.id,
+        title: contents.title,
+        slug: contents.slug,
+        type: contents.type,
+        eventDate: contents.eventDate,
+        location: contents.location,
+        createdAt: contents.createdAt,
+      })
+      .from(contents)
+      .orderBy(sortDate === "asc" ? asc(contents.createdAt) : desc(contents.createdAt))
+  );
 
-  // Note: we fetch counts separately to show total stats regardless of active filters
-  const allForStats = await db.select().from(contents);
+  const allContents =
+    filterType !== "ALL"
+      ? allForStats.filter((item) => item.type === filterType)
+      : allForStats;
+
+  const totalNews = allForStats.filter((c) => c.type === "NEWS").length;
+  const totalMass = allForStats.filter((c) => c.type === "MASS_SCHEDULE").length;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between md:items-end gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-[#3D2B1F] mb-1" style={{ fontFamily: "var(--font-cormorant)" }}>
+          <h1
+            className="text-3xl font-bold text-[#3D2B1F] mb-1"
+            style={{ fontFamily: "var(--font-cormorant)" }}
+          >
             Kelola Konten Publik
           </h1>
-          <p className="text-[#6B6560] text-sm">Tambah, ubah, atau hapus berita dan jadwal misa yang tampil di halaman publik.</p>
+          <p className="text-[#6B6560] text-sm">
+            Tambah, ubah, atau hapus berita dan jadwal misa yang tampil di halaman publik.
+          </p>
         </div>
         <Link
+          prefetch={false}
           href="/admin/konten/tambah"
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#B8960C] text-white font-bold text-sm rounded-md hover:bg-[#9A7A00] transition-colors shadow-sm"
         >
@@ -63,7 +83,7 @@ export default async function AdminKontenPage(props: Props) {
           </div>
           <div>
             <p className="text-xs text-[#A89880] uppercase font-bold tracking-wider">Total Berita</p>
-            <p className="text-2xl font-bold text-[#3D2B1F]">{allForStats.filter(c => c.type === "NEWS").length}</p>
+            <p className="text-2xl font-bold text-[#3D2B1F]">{totalNews}</p>
           </div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-[#DDD8D0] shadow-sm flex items-center gap-4">
@@ -72,7 +92,7 @@ export default async function AdminKontenPage(props: Props) {
           </div>
           <div>
             <p className="text-xs text-[#A89880] uppercase font-bold tracking-wider">Jadwal Misa</p>
-            <p className="text-2xl font-bold text-[#3D2B1F]">{allForStats.filter(c => c.type === "MASS_SCHEDULE").length}</p>
+            <p className="text-2xl font-bold text-[#3D2B1F]">{totalMass}</p>
           </div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-[#DDD8D0] shadow-sm flex items-center gap-4">
@@ -103,29 +123,46 @@ export default async function AdminKontenPage(props: Props) {
             </thead>
             <tbody className="divide-y divide-[#EDE8DF]">
               {allContents.map((item) => {
-                const typeInfo = TYPE_LABELS[item.type || "NEWS"] || { label: item.type, color: "bg-gray-100 text-gray-600" };
+                const typeInfo = TYPE_LABELS[item.type || "NEWS"] || {
+                  label: item.type,
+                  color: "bg-gray-100 text-gray-600",
+                };
                 return (
                   <tr key={item.id} className="hover:bg-[#FAF7F2] transition-colors">
                     <td className="px-6 py-4">
                       <p className="font-bold text-[#3D2B1F] max-w-xs truncate">{item.title}</p>
-                      <p className="text-[#A89880] text-xs mt-0.5 font-mono">/berita/{item.slug?.slice(0, 20)}...</p>
+                      <p className="text-[#A89880] text-xs mt-0.5 font-mono">
+                        {item.slug ? `/berita/${item.slug.slice(0, 20)}...` : "—"}
+                      </p>
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`inline-block px-2.5 py-1 text-[10px] font-bold uppercase rounded-full ${typeInfo.color}`}>
+                      <span
+                        className={`inline-block px-2.5 py-1 text-[10px] font-bold uppercase rounded-full ${typeInfo.color}`}
+                      >
                         {typeInfo.label}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-[#6B6560] text-xs">
                       {item.eventDate && <span className="block">📅 {item.eventDate}</span>}
                       {item.location && <span className="block">📍 {item.location}</span>}
-                      {!item.eventDate && !item.location && <span className="text-[#C0C0C0] italic">—</span>}
+                      {!item.eventDate && !item.location && (
+                        <span className="text-[#C0C0C0] italic">—</span>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-[#6B6560] text-xs">
-                      {item.createdAt ? new Date(item.createdAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                            timeZone: "Asia/Pontianak",
+                          })
+                        : "—"}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-2">
                         <Link
+                          prefetch={false}
                           href={`/admin/konten/${item.id}`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#B8960C] rounded text-xs font-bold text-[#B8960C] hover:bg-[#FFF8E1] transition-colors"
                         >

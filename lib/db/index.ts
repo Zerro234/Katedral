@@ -30,8 +30,8 @@ function getConnectionString(): string {
 }
 
 function createRequestClient(): SqlClient {
-  // Fresh single-connection client per query/transaction so no TCP socket
-  // or promise ever crosses Cloudflare Workers request boundaries.
+  // Fresh single-connection client so no TCP socket or promise ever crosses
+  // Cloudflare Workers request boundaries.
   return postgres(getConnectionString(), {
     prepare: false,
     max: 1,
@@ -174,3 +174,22 @@ const perRequestClient = new Proxy((() => {}) as unknown as SqlClient, {
 
 export const client: SqlClient = perRequestClient;
 export const db = drizzle(client, { schema });
+export type AppDatabase = typeof db;
+
+// Run multiple Drizzle queries on a single request-scoped TCP/TLS connection,
+// closing it cleanly in finally so nothing ever crosses Workers request boundaries.
+export async function withScopedDb<T>(
+  fn: (scopedDb: AppDatabase) => Promise<T>
+): Promise<T> {
+  const sql = createRequestClient();
+  const scopedDb = drizzle(sql, { schema });
+  try {
+    return await fn(scopedDb);
+  } finally {
+    try {
+      await sql.end({ timeout: 0 });
+    } catch {
+      // Ignore socket close errors
+    }
+  }
+}
