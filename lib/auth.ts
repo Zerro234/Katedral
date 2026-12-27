@@ -104,11 +104,23 @@ export const auth = betterAuth({
     ipAddress: {
       ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
     },
+    ...(process.env.NEXT_PUBLIC_APP_URL?.includes("katedralpontianak.com")
+      ? {
+          crossSubDomainCookies: {
+            enabled: true,
+            domain: "katedralpontianak.com",
+          },
+        }
+      : {}),
   },
   session: {
     // Include role in session for easy access
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day
+    cookieCache: {
+      enabled: true,
+      maxAge: 60 * 5, // 5 menit
+    },
   },
 });
 
