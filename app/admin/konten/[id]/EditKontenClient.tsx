@@ -424,13 +424,29 @@ export default function EditKontenClient({ content }: { content: ContentItem }) 
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal menyimpan perubahan.");
+      const rawText = await res.text();
+      let data: { error?: string; revalidateWarning?: string } | null = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+      if (!res.ok) {
+        const trimmed = rawText.trim();
+        const fallback = trimmed.startsWith("<")
+          ? `Server mengembalikan halaman error (HTTP ${res.status}).`
+          : !trimmed
+            ? `Respons server kosong (HTTP ${res.status}).`
+            : `Respons server tidak valid (HTTP ${res.status}).`;
+        throw new Error(data?.error || fallback);
+      }
 
       router.push("/admin/konten");
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
+      const msg = err instanceof Error ? err.message : "Terjadi kesalahan.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
