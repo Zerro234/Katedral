@@ -10,7 +10,15 @@ export default async function DasborLayout({
 }) {
   const session = await getCachedSession();
 
-  if (!session || session.user.role !== "COUPLE") {
+  if (!session) {
+    redirect("/masuk");
+  }
+
+  if (session.user.role === "ADMIN") {
+    redirect("/admin/ringkasan");
+  }
+
+  if (session.user.role !== "COUPLE") {
     redirect("/masuk");
   }
 
