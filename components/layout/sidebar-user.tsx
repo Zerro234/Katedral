@@ -1,40 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import {
-  Home,
-  FileText,
-  Bell,
-  User,
-  LogOut,
-  Church,
-} from "lucide-react";
+import { Home, FileText, Bell, User, LogOut, Church } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 export function SidebarUser() {
   const pathname = usePathname();
-  const router = useRouter();
   const [notifCount, setNotifCount] = useState(0);
 
   const handleLogout = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault(); 
-    
+    e.preventDefault();
+
     try {
-      await fetch("/api/auth/sign-out", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        }
-      });
-
       await authClient.signOut();
-
       localStorage.clear();
       sessionStorage.clear();
-
     } catch (error) {
       console.error("Gagal keluar:", error);
     } finally {
@@ -43,23 +26,33 @@ export function SidebarUser() {
   };
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchCount = () => {
       fetch("/api/notifikasi/count")
-        .then((r) => r.json())
-        .then((data) => setNotifCount(data.count || 0));
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!cancelled && data) {
+            setNotifCount(Number(data.count) || 0);
+          }
+        })
+        .catch(() => {});
     };
 
     fetchCount();
 
     const handleNotifRead = () => setNotifCount(0);
     window.addEventListener("notif-read", handleNotifRead);
-    return () => window.removeEventListener("notif-read", handleNotifRead);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("notif-read", handleNotifRead);
+    };
   }, []);
 
   const navItems = [
-    { icon: Home,     label: "Beranda",   href: "/dasbor/beranda" },
-    { icon: FileText, label: "Dokumen",   href: "/dasbor/dokumen" },
-    { icon: Bell,     label: "Notifikasi", href: "/dasbor/notifikasi", badge: notifCount },
+    { icon: Home,     label: "Beranda",     href: "/dasbor/beranda" },
+    { icon: FileText, label: "Dokumen",     href: "/dasbor/dokumen" },
+    { icon: Bell,     label: "Notifikasi",  href: "/dasbor/notifikasi", badge: notifCount },
     { icon: User,     label: "Profil Saya", href: "/dasbor/profil" },
   ];
 
@@ -75,21 +68,28 @@ export function SidebarUser() {
       <div>
         {/* Brand header */}
         <Link
+          prefetch={false}
           href="/"
           className="flex flex-col items-center gap-2 px-6 pt-7 pb-6 transition-colors hover:bg-[#FDFBF7]"
           style={{ borderBottom: "1px solid #E8E0D0" }}
         >
-          <div className="w-11 h-11 rounded-full flex items-center justify-center"
-               style={{ background: "#B8960C" }}>
+          <div
+            className="w-11 h-11 rounded-full flex items-center justify-center"
+            style={{ background: "#B8960C" }}
+          >
             <Church size={22} color="#FFFFFF" />
           </div>
           <div className="text-center">
-            <p className="font-bold leading-tight"
-               style={{ fontFamily: "var(--font-cormorant)", fontSize: "17px", color: "#2C1F14" }}>
+            <p
+              className="font-bold leading-tight"
+              style={{ fontFamily: "var(--font-cormorant)", fontSize: "17px", color: "#2C1F14" }}
+            >
               Katedral Santo Yosef
             </p>
-            <p className="text-[11px] uppercase tracking-wider mt-0.5"
-               style={{ color: "#B8960C", fontFamily: "var(--font-dm-sans)", fontWeight: 600 }}>
+            <p
+              className="text-[11px] uppercase tracking-wider mt-0.5"
+              style={{ color: "#B8960C", fontFamily: "var(--font-dm-sans)", fontWeight: 600 }}
+            >
               Portal Pengantin
             </p>
           </div>
@@ -102,6 +102,7 @@ export function SidebarUser() {
             const Icon = item.icon;
             return (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 className={cn(
@@ -145,7 +146,7 @@ export function SidebarUser() {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-3 rounded-lg px-4 py-2.5 text-[13px] transition-all hover:bg-red-500/10 text-left w-full"
+            className="flex items-center gap-3 rounded-lg px-4 py-2.5 text-[13px] transition-all hover:bg-red-500/10 text-left w-full cursor-pointer"
             style={{ color: "#E87070", fontFamily: "var(--font-dm-sans)" }}
           >
             <LogOut size={17} />
