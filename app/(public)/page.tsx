@@ -1,6 +1,7 @@
 import { withScopedDb } from "@/lib/db";
-import { contents, coupleProfiles, marriageApplications } from "@/lib/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { coupleProfiles, marriageApplications } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Calendar, Newspaper, BookOpen, MapPin, CalendarDays, ArrowUpRight } from "lucide-react";
@@ -10,46 +11,51 @@ import { WeddingAnnouncementsClient } from "@/components/WeddingAnnouncementsCli
 export const dynamic = "force-dynamic";
 
 export default async function LandingPage() {
-  const { latestNews, upcomingAgendas, allMasses, allStage5Weddings } =
-    await withScopedDb(async (scopedDb) => {
-      const news = await scopedDb
-        .select({
-          id: contents.id,
-          title: contents.title,
-          slug: contents.slug,
-          imageUrl: contents.imageUrl,
-          category: contents.category,
-          createdAt: contents.createdAt,
-        })
-        .from(contents)
-        .where(eq(contents.type, "NEWS"))
-        .orderBy(desc(contents.createdAt))
-        .limit(3);
+  type NewsRow = {
+    id: string;
+    title: string;
+    slug: string | null;
+    imageUrl: string | null;
+    category: string | null;
+    createdAt: Date | string | null;
+  };
 
-      const agendas = await scopedDb
-        .select({
-          id: contents.id,
-          title: contents.title,
-          slug: contents.slug,
-          eventDate: contents.eventDate,
-          createdAt: contents.createdAt,
-          location: contents.location,
-        })
-        .from(contents)
-        .where(eq(contents.category, "Pengumuman"))
-        .orderBy(desc(contents.createdAt))
-        .limit(3);
+  type AgendaRow = {
+    id: string;
+    title: string;
+    slug: string | null;
+    eventDate: string | null;
+    createdAt: Date | string | null;
+    location: string | null;
+  };
 
-      const masses = await scopedDb
-        .select({
-          category: contents.category,
-          title: contents.title,
-          eventDate: contents.eventDate,
-        })
-        .from(contents)
-        .where(eq(contents.type, "MASS_SCHEDULE"));
+  type MassRow = {
+    category: string | null;
+    title: string;
+    eventDate: string | null;
+  };
 
-      const stage5Weddings = await scopedDb
+  const supabase = getSupabaseAdmin();
+
+  const [newsRes, agendasRes, massesRes, allStage5Weddings] = await Promise.all([
+    supabase
+      .from("contents")
+      .select("id, title, slug, imageUrl, category, createdAt")
+      .eq("type", "NEWS")
+      .order("createdAt", { ascending: false })
+      .limit(3),
+    supabase
+      .from("contents")
+      .select("id, title, slug, eventDate, createdAt, location")
+      .eq("category", "Pengumuman")
+      .order("createdAt", { ascending: false })
+      .limit(3),
+    supabase
+      .from("contents")
+      .select("category, title, eventDate")
+      .eq("type", "MASS_SCHEDULE"),
+    withScopedDb((scopedDb) =>
+      scopedDb
         .select({
           groomName: coupleProfiles.groomName,
           brideName: coupleProfiles.brideName,
@@ -62,15 +68,17 @@ export default async function LandingPage() {
           coupleProfiles,
           eq(marriageApplications.coupleProfileId, coupleProfiles.id)
         )
-        .where(eq(marriageApplications.currentStage, 5));
+        .where(eq(marriageApplications.currentStage, 5))
+    ),
+  ]);
 
-      return {
-        latestNews: news,
-        upcomingAgendas: agendas,
-        allMasses: masses,
-        allStage5Weddings: stage5Weddings,
-      };
-    });
+  if (newsRes.error) throw newsRes.error;
+  if (agendasRes.error) throw agendasRes.error;
+  if (massesRes.error) throw massesRes.error;
+
+  const latestNews = (newsRes.data ?? []) as NewsRow[];
+  const upcomingAgendas = (agendasRes.data ?? []) as AgendaRow[];
+  const allMasses = (massesRes.data ?? []) as MassRow[];
     
   const getDayName = (rawStr: string | undefined | null): string => {
     if (!rawStr) return "";

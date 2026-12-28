@@ -1,34 +1,6 @@
 import Link from "next/link";
 import { MapPin, Phone, Mail } from "lucide-react";
-import { db } from "@/lib/db";
-import { contents } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-
-const SETTINGS_SLUG = "church-settings-v1";
-
-const DEFAULT_INFO = {
-  name: "Katedral Santo Yosef Pontianak",
-  address: "Jl. Pattimura Indah No. 195, Darat Sekip, Kec. Pontianak Kota, Kota Pontianak, Kalimantan Barat 78011",
-  phone: "+62 851-7544-7819",
-  email: "skrt.kat.ptk@gmail.com",
-};
-
-async function getChurchInfo() {
-  try {
-    const record = await db
-      .select({ body: contents.body })
-      .from(contents)
-      .where(eq(contents.slug, SETTINGS_SLUG))
-      .limit(1);
-
-    if (record.length === 0) return DEFAULT_INFO;
-
-    const settings = JSON.parse(record[0].body ?? "{}");
-    return { ...DEFAULT_INFO, ...settings };
-  } catch {
-    return DEFAULT_INFO;
-  }
-}
+import { getChurchInfo } from "@/lib/church-info";
 
 export async function Footer() {
   const info = await getChurchInfo();
