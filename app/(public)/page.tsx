@@ -1,7 +1,4 @@
-import { withScopedDb } from "@/lib/db";
-import { coupleProfiles, marriageApplications } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getHomePageData } from "@/lib/home-data";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Calendar, Newspaper, BookOpen, MapPin, CalendarDays, ArrowUpRight } from "lucide-react";
@@ -11,74 +8,8 @@ import { WeddingAnnouncementsClient } from "@/components/WeddingAnnouncementsCli
 export const dynamic = "force-dynamic";
 
 export default async function LandingPage() {
-  type NewsRow = {
-    id: string;
-    title: string;
-    slug: string | null;
-    imageUrl: string | null;
-    category: string | null;
-    createdAt: Date | string | null;
-  };
-
-  type AgendaRow = {
-    id: string;
-    title: string;
-    slug: string | null;
-    eventDate: string | null;
-    createdAt: Date | string | null;
-    location: string | null;
-  };
-
-  type MassRow = {
-    category: string | null;
-    title: string;
-    eventDate: string | null;
-  };
-
-  const supabase = getSupabaseAdmin();
-
-  const [newsRes, agendasRes, massesRes, allStage5Weddings] = await Promise.all([
-    supabase
-      .from("contents")
-      .select("id, title, slug, imageUrl, category, createdAt")
-      .eq("type", "NEWS")
-      .order("createdAt", { ascending: false })
-      .limit(3),
-    supabase
-      .from("contents")
-      .select("id, title, slug, eventDate, createdAt, location")
-      .eq("category", "Pengumuman")
-      .order("createdAt", { ascending: false })
-      .limit(3),
-    supabase
-      .from("contents")
-      .select("category, title, eventDate")
-      .eq("type", "MASS_SCHEDULE"),
-    withScopedDb((scopedDb) =>
-      scopedDb
-        .select({
-          groomName: coupleProfiles.groomName,
-          brideName: coupleProfiles.brideName,
-          weddingDate: marriageApplications.weddingDate,
-          couplePhoto: coupleProfiles.couplePhoto,
-          preferredWeddingTime: coupleProfiles.preferredWeddingTime,
-        })
-        .from(marriageApplications)
-        .innerJoin(
-          coupleProfiles,
-          eq(marriageApplications.coupleProfileId, coupleProfiles.id)
-        )
-        .where(eq(marriageApplications.currentStage, 5))
-    ),
-  ]);
-
-  if (newsRes.error) throw newsRes.error;
-  if (agendasRes.error) throw agendasRes.error;
-  if (massesRes.error) throw massesRes.error;
-
-  const latestNews = (newsRes.data ?? []) as NewsRow[];
-  const upcomingAgendas = (agendasRes.data ?? []) as AgendaRow[];
-  const allMasses = (massesRes.data ?? []) as MassRow[];
+  const { latestNews, upcomingAgendas, allMasses, allStage5Weddings } =
+    await getHomePageData();
     
   const getDayName = (rawStr: string | undefined | null): string => {
     if (!rawStr) return "";

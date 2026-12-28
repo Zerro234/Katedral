@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { nanoid } from "nanoid";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { invalidateHomeCache } from "@/lib/home-data";
+import { invalidateChurchInfoCache } from "@/lib/church-info";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -50,6 +52,8 @@ function extractErrorDetail(err: unknown): { message: string; code?: string } {
 
 function safeRevalidate() {
   try {
+    invalidateHomeCache();
+    invalidateChurchInfoCache();
     revalidatePath("/", "layout");
     return { revalidated: true as const };
   } catch (err) {
