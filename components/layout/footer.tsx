@@ -59,7 +59,7 @@ export async function Footer() {
 
           {/* Col 1: Brand */}
           <div className="md:col-span-5">
-            <Link href="/" className="inline-flex items-center gap-4 mb-6 group">
+            <Link prefetch={false} href="/" className="inline-flex items-center gap-4 mb-6 group">
               <div
                 className="w-16 h-16 transition-colors group-hover:opacity-90 flex-shrink-0"
                 style={{
@@ -114,7 +114,7 @@ export async function Footer() {
                 { label: "Kontak",               href: "/kontak" },
               ].map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <Link prefetch={false}
                     href={link.href}
                     className="text-[14px] transition-colors hover:text-[#B8960C] font-light"
                     style={{ color: "rgba(253,247,242,0.65)" }}
@@ -186,8 +186,8 @@ export async function Footer() {
             className="flex gap-6 text-[12px] font-light tracking-wide"
             style={{ color: "rgba(253,247,242,0.40)" }}
           >
-            <Link href="#" className="hover:text-white transition-colors">Kebijakan Privasi</Link>
-            <Link href="#" className="hover:text-white transition-colors">Syarat &amp; Ketentuan</Link>
+            <Link prefetch={false} href="#" className="hover:text-white transition-colors">Kebijakan Privasi</Link>
+            <Link prefetch={false} href="#" className="hover:text-white transition-colors">Syarat &amp; Ketentuan</Link>
           </div>
         </div>
       </div>

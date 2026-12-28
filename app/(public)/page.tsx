@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { withScopedDb } from "@/lib/db";
 import { contents, coupleProfiles, marriageApplications } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
 import Link from "next/link";
@@ -10,32 +10,67 @@ import { WeddingAnnouncementsClient } from "@/components/WeddingAnnouncementsCli
 export const dynamic = "force-dynamic";
 
 export default async function LandingPage() {
-  const latestNews = await db.select()
-    .from(contents)
-    .where(eq(contents.type, "NEWS"))
-    .orderBy(desc(contents.createdAt))
-    .limit(3);
+  const { latestNews, upcomingAgendas, allMasses, allStage5Weddings } =
+    await withScopedDb(async (scopedDb) => {
+      const news = await scopedDb
+        .select({
+          id: contents.id,
+          title: contents.title,
+          slug: contents.slug,
+          imageUrl: contents.imageUrl,
+          category: contents.category,
+          createdAt: contents.createdAt,
+        })
+        .from(contents)
+        .where(eq(contents.type, "NEWS"))
+        .orderBy(desc(contents.createdAt))
+        .limit(3);
 
-  const upcomingAgendas = await db.select()
-    .from(contents)
-    .where(eq(contents.category, "Pengumuman"))
-    .orderBy(desc(contents.createdAt))
-    .limit(3);
+      const agendas = await scopedDb
+        .select({
+          id: contents.id,
+          title: contents.title,
+          slug: contents.slug,
+          eventDate: contents.eventDate,
+          createdAt: contents.createdAt,
+          location: contents.location,
+        })
+        .from(contents)
+        .where(eq(contents.category, "Pengumuman"))
+        .orderBy(desc(contents.createdAt))
+        .limit(3);
 
-  const allMasses = await db.select()
-    .from(contents)
-    .where(eq(contents.type, "MASS_SCHEDULE"));
+      const masses = await scopedDb
+        .select({
+          category: contents.category,
+          title: contents.title,
+          eventDate: contents.eventDate,
+        })
+        .from(contents)
+        .where(eq(contents.type, "MASS_SCHEDULE"));
 
-  const allStage5Weddings = await db.select({
-    groomName: coupleProfiles.groomName,
-    brideName: coupleProfiles.brideName,
-    weddingDate: marriageApplications.weddingDate,
-    couplePhoto: coupleProfiles.couplePhoto,
-    preferredWeddingTime: coupleProfiles.preferredWeddingTime,
-  })
-    .from(marriageApplications)
-    .innerJoin(coupleProfiles, eq(marriageApplications.coupleProfileId, coupleProfiles.id))
-    .where(eq(marriageApplications.currentStage, 5));
+      const stage5Weddings = await scopedDb
+        .select({
+          groomName: coupleProfiles.groomName,
+          brideName: coupleProfiles.brideName,
+          weddingDate: marriageApplications.weddingDate,
+          couplePhoto: coupleProfiles.couplePhoto,
+          preferredWeddingTime: coupleProfiles.preferredWeddingTime,
+        })
+        .from(marriageApplications)
+        .innerJoin(
+          coupleProfiles,
+          eq(marriageApplications.coupleProfileId, coupleProfiles.id)
+        )
+        .where(eq(marriageApplications.currentStage, 5));
+
+      return {
+        latestNews: news,
+        upcomingAgendas: agendas,
+        allMasses: masses,
+        allStage5Weddings: stage5Weddings,
+      };
+    });
     
   const getDayName = (rawStr: string | undefined | null): string => {
     if (!rawStr) return "";
@@ -223,13 +258,13 @@ export default async function LandingPage() {
 
           <ScrollReveal direction="up" delay={700} duration={1000}>
             <div className="flex flex-col sm:flex-row gap-4 md:gap-6 w-full sm:w-auto px-4 sm:px-0">
-              <Link
+              <Link prefetch={false}
                 href="/jadwal-misa"
                 className="group relative w-full sm:w-auto inline-flex items-center justify-center bg-[#B8960C] text-white px-8 md:px-10 py-3.5 md:py-4 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#9A7A00] transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
               >
                 Lihat Jadwal Misa
               </Link>
-              <Link
+              <Link prefetch={false}
                 href="/sakramen-perkawinan"
                 className="group w-full sm:w-auto inline-flex items-center justify-center bg-white/15 backdrop-blur-md border border-white/80 text-white px-8 md:px-10 py-3.5 md:py-4 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-white hover:text-[#3D2B1F] transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
               >
@@ -253,7 +288,7 @@ export default async function LandingPage() {
                   Berita Terbaru
                 </h2>
               </div>
-              <Link href="/berita" className="text-[#3D2B1F] font-medium hover:text-[#B8960C] transition-colors flex items-center gap-2 pb-2 border-b border-[#3D2B1F] hover:border-[#B8960C] w-fit">
+              <Link prefetch={false} href="/berita" className="text-[#3D2B1F] font-medium hover:text-[#B8960C] transition-colors flex items-center gap-2 pb-2 border-b border-[#3D2B1F] hover:border-[#B8960C] w-fit">
                 Semua Berita <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -264,7 +299,7 @@ export default async function LandingPage() {
               latestNews.map((news, index) => {
                 return (
                   <ScrollReveal key={news.id} delay={index * 150} className="h-full">
-                    <Link href={`/berita/${news.slug}`} className="group block h-full">
+                    <Link prefetch={false} href={`/berita/${news.slug}`} className="group block h-full">
                       <div className="bg-transparent flex flex-col h-full cursor-pointer">
                         <div className="h-64 relative rounded-xl overflow-hidden mb-6 bg-[#F5F0E8]">
                           {news.imageUrl ? (
@@ -384,7 +419,7 @@ export default async function LandingPage() {
 
           <ScrollReveal delay={400}>
             <div className="text-center mt-12">
-              <Link href="/jadwal-misa" className="inline-flex items-center justify-center bg-transparent border border-[#3D2B1F] text-[#3D2B1F] px-8 py-3 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#3D2B1F] hover:text-white transition-all duration-300">
+              <Link prefetch={false} href="/jadwal-misa" className="inline-flex items-center justify-center bg-transparent border border-[#3D2B1F] text-[#3D2B1F] px-8 py-3 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#3D2B1F] hover:text-white transition-all duration-300">
                 Lihat Semua Jadwal
               </Link>
             </div>
@@ -427,7 +462,7 @@ export default async function LandingPage() {
 
                 return (
                   <ScrollReveal key={agenda.id} delay={i * 150}>
-                    <Link href={`/berita/${agenda.slug}`} className="block group">
+                    <Link prefetch={false} href={`/berita/${agenda.slug}`} className="block group">
                       <div className="bg-white rounded-xl p-6 flex items-start gap-6 shadow-sm border border-transparent hover:border-[#B8960C]/30 hover:shadow-elegant transition-all duration-300 cursor-pointer min-h-[120px]">
                         <div className="text-center min-w-[70px] shrink-0 flex flex-col items-center justify-center pt-1">
                           <span className="block font-sans text-xs text-[#B8960C] font-bold uppercase tracking-wider mb-1">{bulan}</span>
@@ -461,7 +496,7 @@ export default async function LandingPage() {
                 <p className="text-sm text-[#6B6560] max-w-md mb-6">
                   Saat ini tidak ada pengumuman atau kegiatan mendatang. Kunjungi halaman berita untuk melihat informasi terdahulu.
                 </p>
-                <Link href="/berita" className="inline-flex items-center gap-2 text-sm font-bold text-[#B8960C] hover:text-[#9A7A00] transition-colors border-b border-[#B8960C] pb-1">
+                <Link prefetch={false} href="/berita" className="inline-flex items-center gap-2 text-sm font-bold text-[#B8960C] hover:text-[#9A7A00] transition-colors border-b border-[#B8960C] pb-1">
                   Lihat Semua Berita <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -486,7 +521,7 @@ export default async function LandingPage() {
                 <p className="text-[#6B6560] text-base leading-relaxed flex-grow font-light mb-8">
                   Informasi waktu pelaksanaan misa harian dan akhir pekan di Katedral.
                 </p>
-                <Link href="/jadwal-misa" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
+                <Link prefetch={false} href="/jadwal-misa" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
                   Lihat Selengkapnya <ArrowUpRight className="h-4 w-4 group-hover/link:translate-x-1 group-hover/link:-translate-y-1 transition-transform" />
                 </Link>
               </div>
@@ -504,7 +539,7 @@ export default async function LandingPage() {
                 <p className="text-[#6B6560] text-base leading-relaxed flex-grow font-light mb-8">
                   Pengumuman paroki, kegiatan umat, dan pesan gembala terkini.
                 </p>
-                <Link href="/berita" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
+                <Link prefetch={false} href="/berita" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
                   Lihat Selengkapnya <ArrowUpRight className="h-4 w-4 group-hover/link:translate-x-1 group-hover/link:-translate-y-1 transition-transform" />
                 </Link>
               </div>
@@ -522,7 +557,7 @@ export default async function LandingPage() {
                 <p className="text-[#6B6560] text-base leading-relaxed flex-grow font-light mb-8">
                   Persyaratan dan langkah-langkah untuk menerima sakramen gereja.
                 </p>
-                <Link href="/daftar" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
+                <Link prefetch={false} href="/daftar" className="text-[#B8960C] text-sm font-bold tracking-wider uppercase flex items-center gap-2 group/link w-fit">
                   Lihat Selengkapnya <ArrowUpRight className="h-4 w-4 group-hover/link:translate-x-1 group-hover/link:-translate-y-1 transition-transform" />
                 </Link>
               </div>
@@ -558,7 +593,7 @@ export default async function LandingPage() {
             <p className="text-[#6B6560] text-base md:text-lg font-light leading-relaxed mb-4">
               Pemberitahuan kepada umat mengenai rencana sakramen perkawinan dari calon mempelai. 
             </p>
-            <Link href="/kontak" className="italic text-[#B8960C] hover:text-[#9A7A00] hover:underline mb-8 text-base flex-shrink-0 transition-colors inline-block" style={{ fontFamily: "var(--font-cormorant)" }}>
+            <Link prefetch={false} href="/kontak" className="italic text-[#B8960C] hover:text-[#9A7A00] hover:underline mb-8 text-base flex-shrink-0 transition-colors inline-block" style={{ fontFamily: "var(--font-cormorant)" }}>
               * Jika umat mengetahui adanya halangan perkawinan ini, wajib memberitahu pastor paroki (Lapor Halangan).
             </Link>
             
@@ -567,7 +602,7 @@ export default async function LandingPage() {
             </div>
             
             <div className="mt-10 flex-shrink-0">
-              <Link href="/daftar" className="inline-flex items-center text-[#B8960C] font-bold tracking-wider uppercase text-sm hover:underline gap-2">
+              <Link prefetch={false} href="/daftar" className="inline-flex items-center text-[#B8960C] font-bold tracking-wider uppercase text-sm hover:underline gap-2">
                 Informasi Pendaftaran Perkawinan <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
@@ -608,7 +643,7 @@ export default async function LandingPage() {
           </ScrollReveal>
           
           <ScrollReveal direction="up" delay={400}>
-            <Link
+            <Link prefetch={false}
               href="/kontak"
               className="inline-flex items-center justify-center bg-[#B8960C] border border-[#B8960C] text-white px-10 py-4 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-transparent hover:text-[#B8960C] transition-all duration-300"
             >
