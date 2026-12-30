@@ -12,6 +12,8 @@ export type WeddingStage =
 export type ManualWeddingBody = {
   groomName: string;
   brideName: string;
+  groomParish?: string | null;
+  brideParish?: string | null;
   preferredWeddingTime?: string | null;
   linkedRegistrationNumber?: string | null;
   isPublished: boolean;
@@ -21,6 +23,8 @@ export type ManualWeddingAnnouncement = {
   id: string;
   groomName: string;
   brideName: string;
+  groomParish: string | null;
+  brideParish: string | null;
   weddingDate: string; // YYYY-MM-DD
   preferredWeddingTime: string | null; // HH:mm
   location: string;
@@ -36,6 +40,12 @@ export type Stage5Reference = {
   bride: string | null;
   dateKey: string | null;
 };
+
+export type ParishDisplay =
+  | { mode: "same"; text: string }
+  | { mode: "both"; groom: string; bride: string }
+  | { mode: "groom"; groom: string }
+  | { mode: "bride"; bride: string };
 
 export function getDateKeyInPontianak(date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -172,6 +182,35 @@ export function formatWeddingTimeIndo(
   return "10:00 WIB";
 }
 
+export function formatWeddingParishes(
+  groomParish?: string | null,
+  brideParish?: string | null
+): ParishDisplay | null {
+  const g = (groomParish ?? "").trim().replace(/\s+/g, " ");
+  const b = (brideParish ?? "").trim().replace(/\s+/g, " ");
+  if (!g && !b) return null;
+  if (g && b) {
+    if (g.toLowerCase() === b.toLowerCase()) {
+      return { mode: "same", text: g };
+    }
+    return { mode: "both", groom: g, bride: b };
+  }
+  if (g) return { mode: "groom", groom: g };
+  return { mode: "bride", bride: b };
+}
+
+export function formatWeddingParishesPlain(
+  groomParish?: string | null,
+  brideParish?: string | null
+): string | null {
+  const info = formatWeddingParishes(groomParish, brideParish);
+  if (!info) return null;
+  if (info.mode === "same") return info.text;
+  if (info.mode === "both") return `Pria: ${info.groom} / Wanita: ${info.bride}`;
+  if (info.mode === "groom") return `Pria: ${info.groom}`;
+  return `Wanita: ${info.bride}`;
+}
+
 export function normalizeCoupleName(name?: string | null): string {
   return (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -228,6 +267,10 @@ export function parseManualWeddingRow(row: {
     return null;
   }
 
+  const groomParish =
+    typeof parsed.groomParish === "string" ? parsed.groomParish.trim() : "";
+  const brideParish =
+    typeof parsed.brideParish === "string" ? parsed.brideParish.trim() : "";
   const rawTime =
     typeof parsed.preferredWeddingTime === "string"
       ? parsed.preferredWeddingTime.trim()
@@ -250,6 +293,8 @@ export function parseManualWeddingRow(row: {
     id: row.id,
     groomName,
     brideName,
+    groomParish: groomParish || null,
+    brideParish: brideParish || null,
     weddingDate,
     preferredWeddingTime: rawTime || null,
     location: rawLocation,

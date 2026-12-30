@@ -514,24 +514,115 @@ export default async function LandingPage() {
             duration={1000}
             className="w-full order-2 lg:order-1 lg:sticky lg:top-28 h-fit"
           >
-            <figure className="relative rounded-2xl overflow-hidden bg-[#2C1F14] border border-[#B8960C]/25 shadow-elegant p-8 sm:p-10 md:p-12 lg:p-14">
+            <figure className="relative rounded-2xl overflow-hidden bg-[#2C1F14] border border-[#B8960C]/25 shadow-elegant p-8 sm:p-10 md:p-12">
               <div
-                className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full"
+                className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full"
                 style={{
                   background:
-                    "radial-gradient(circle, rgba(184,150,12,0.16) 0%, transparent 70%)",
+                    "radial-gradient(circle, rgba(184,150,12,0.18) 0%, transparent 70%)",
                 }}
               />
-              <div className="relative z-10 flex flex-col">
-                <div className="flex items-center gap-3 mb-7">
-                  <span className="h-px w-8 bg-[#B8960C]" />
+              <div className="relative z-10 flex flex-col items-center text-center">
+                {/* Sketsa garis emas minimalis: dua cincin bertaut & salib */}
+                <svg
+                  viewBox="0 0 140 82"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-[128px] h-auto mb-5"
+                >
+                  {/* Garis aksen kiri & kanan */}
+                  <line
+                    x1="10"
+                    y1="52"
+                    x2="26"
+                    y2="52"
+                    stroke="#B8960C"
+                    strokeOpacity="0.45"
+                    strokeWidth="1"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="114"
+                    y1="52"
+                    x2="130"
+                    y2="52"
+                    stroke="#B8960C"
+                    strokeOpacity="0.45"
+                    strokeWidth="1"
+                    strokeLinecap="round"
+                  />
+                  {/* Salib tipis di atas titik taut cincin */}
+                  <line
+                    x1="70"
+                    y1="8"
+                    x2="70"
+                    y2="33"
+                    stroke="#E2C25E"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="61"
+                    y1="16"
+                    x2="79"
+                    y2="16"
+                    stroke="#E2C25E"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                  {/* Cincin kanan */}
+                  <circle
+                    cx="86"
+                    cy="52"
+                    r="20"
+                    stroke="#E2C25E"
+                    strokeOpacity="0.88"
+                    strokeWidth="1.4"
+                  />
+                  {/* Celah anyam atas + cincin kiri */}
+                  <circle
+                    cx="54"
+                    cy="52"
+                    r="20"
+                    stroke="#2C1F14"
+                    strokeWidth="5"
+                    strokeDasharray="16 200"
+                    strokeDashoffset="-11"
+                  />
+                  <circle
+                    cx="54"
+                    cy="52"
+                    r="20"
+                    stroke="#E2C25E"
+                    strokeOpacity="0.95"
+                    strokeWidth="1.4"
+                  />
+                  {/* Anyam bawah: bagian cincin kanan lewat di depan cincin kiri */}
+                  <path
+                    d="M 67.87 60.45 A 20 20 0 0 0 72.88 67.09"
+                    stroke="#2C1F14"
+                    strokeWidth="5.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 66.98 58.18 A 20 20 0 0 0 74.82 68.56"
+                    stroke="#E2C25E"
+                    strokeOpacity="0.88"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+
+                <div className="flex items-center justify-center gap-3 mb-6">
+                  <span className="h-px w-7 bg-[#B8960C]/70" />
                   <span className="font-sans text-[11px] uppercase tracking-[0.28em] font-semibold text-[#E2C25E]">
                     Sabda Injil
                   </span>
+                  <span className="h-px w-7 bg-[#B8960C]/70" />
                 </div>
 
                 <blockquote
-                  className="text-2xl sm:text-3xl md:text-[34px] italic leading-[1.45] font-medium text-[#FAF7F2]"
+                  className="text-2xl sm:text-[28px] md:text-[31px] italic leading-[1.48] font-medium text-[#FAF7F2] max-w-md"
                   style={{ fontFamily: "var(--font-cormorant)" }}
                 >
                   &ldquo;Demikianlah mereka bukan lagi dua, melainkan satu.
@@ -539,7 +630,7 @@ export default async function LandingPage() {
                   diceraikan manusia.&rdquo;
                 </blockquote>
 
-                <figcaption className="mt-8 pt-6 border-t border-[#B8960C]/25 flex flex-col gap-1.5">
+                <figcaption className="mt-8 pt-6 w-full border-t border-[#B8960C]/25 flex flex-col items-center gap-1.5">
                   <span className="font-sans text-xs uppercase tracking-[0.22em] font-semibold text-[#E2C25E]">
                     Injil Matius 19:6
                   </span>

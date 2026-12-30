@@ -33,6 +33,8 @@ function cleanText(raw: unknown, maxLen: number): string {
 function validateAndNormalizePayload(input: Record<string, unknown>) {
   const groomName = cleanText(input.groomName, 120);
   const brideName = cleanText(input.brideName, 120);
+  const groomParish = cleanText(input.groomParish, 140);
+  const brideParish = cleanText(input.brideParish, 140);
   const weddingDate = cleanText(input.weddingDate, 20);
   const rawTime = cleanText(input.preferredWeddingTime, 10);
   const location =
@@ -71,6 +73,8 @@ function validateAndNormalizePayload(input: Record<string, unknown>) {
   const bodyData: ManualWeddingBody = {
     groomName,
     brideName,
+    groomParish: groomParish || null,
+    brideParish: brideParish || null,
     preferredWeddingTime,
     linkedRegistrationNumber: linkedReg || null,
     isPublished,
@@ -189,6 +193,8 @@ export async function PUT(req: NextRequest) {
       const bodyData: ManualWeddingBody = {
         groomName: current.groomName,
         brideName: current.brideName,
+        groomParish: current.groomParish,
+        brideParish: current.brideParish,
         preferredWeddingTime: current.preferredWeddingTime,
         linkedRegistrationNumber: current.linkedRegistrationNumber,
         isPublished: nextPublished,

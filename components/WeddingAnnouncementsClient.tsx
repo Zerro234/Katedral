@@ -7,6 +7,7 @@ import {
   MapPin,
   Share2,
   Clock,
+  Church,
   ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +15,8 @@ import {
   DEFAULT_WEDDING_LOCATION,
   extractWeddingDateKey,
   formatWeddingDateIndo,
+  formatWeddingParishes,
+  formatWeddingParishesPlain,
   formatWeddingTimeIndo,
   getDateKeyInPontianak,
   getWeddingStage,
@@ -24,6 +27,8 @@ type Wedding = {
   id?: string;
   groomName: string | null;
   brideName: string | null;
+  groomParish?: string | null;
+  brideParish?: string | null;
   weddingDate: string | null;
   preferredWeddingTime?: string | null;
   couplePhoto?: string | null;
@@ -191,7 +196,14 @@ export function WeddingAnnouncementsClient({
       item.weddingDate
     );
     const locStr = item.location || DEFAULT_WEDDING_LOCATION;
-    const text = `Pengumuman Perkawinan Katedral Santo Yosef: ${item.groomName || "N/A"} & ${item.brideName || "N/A"} (${dateStr}, ${timeStr}, ${locStr}). Mohon doa restunya!`;
+    const parishText = formatWeddingParishesPlain(
+      item.groomParish,
+      item.brideParish
+    );
+    const coupleLabel = parishText
+      ? `${item.groomName || "N/A"} & ${item.brideName || "N/A"} (${parishText})`
+      : `${item.groomName || "N/A"} & ${item.brideName || "N/A"}`;
+    const text = `Pengumuman Perkawinan Katedral Santo Yosef: ${coupleLabel} — ${dateStr}, ${timeStr}, ${locStr}. Mohon doa restunya!`;
     const url = window.location.href;
 
     if (navigator.share) {
@@ -225,6 +237,10 @@ export function WeddingAnnouncementsClient({
       item.weddingDate
     );
     const locStr = item.location || DEFAULT_WEDDING_LOCATION;
+    const parishInfo = formatWeddingParishes(
+      item.groomParish,
+      item.brideParish
+    );
     const searchLabel = showSearchLabel
       ? getSearchStageLabel(item.stage)
       : null;
@@ -244,11 +260,33 @@ export function WeddingAnnouncementsClient({
               </span>
             )}
             <h3
-              className="text-xl md:text-2xl text-[#3D2B1F] font-bold leading-snug mb-2.5"
+              className="text-xl md:text-2xl text-[#3D2B1F] font-bold leading-snug"
               style={{ fontFamily: "var(--font-cormorant)" }}
             >
               {item.groomName || "N/A"} &amp; {item.brideName || "N/A"}
             </h3>
+
+            {parishInfo && (
+              <div className="flex items-start gap-2 mt-1.5 text-[13px] text-[#6B5744] leading-snug">
+                <Church className="h-3.5 w-3.5 text-[#B8960C] shrink-0 mt-0.5" />
+                {parishInfo.mode === "same" && <span>{parishInfo.text}</span>}
+                {parishInfo.mode === "both" && (
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-0.5 sm:gap-x-2">
+                    <span>Pria: {parishInfo.groom}</span>
+                    <span className="hidden sm:inline text-[#C8BEB0]">
+                      &bull;
+                    </span>
+                    <span>Wanita: {parishInfo.bride}</span>
+                  </div>
+                )}
+                {parishInfo.mode === "groom" && (
+                  <span>Pria: {parishInfo.groom}</span>
+                )}
+                {parishInfo.mode === "bride" && (
+                  <span>Wanita: {parishInfo.bride}</span>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -261,7 +299,7 @@ export function WeddingAnnouncementsClient({
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:gap-x-6 sm:gap-y-2 text-sm text-[#6B6560]">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:gap-x-6 sm:gap-y-2 text-sm text-[#6B6560] mt-3">
           <div className="flex items-center">
             <CalendarDays className="h-4 w-4 mr-2 text-[#B8960C] shrink-0" />
             <span>{dateStr}</span>

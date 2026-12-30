@@ -36,6 +36,8 @@ export type Stage5WeddingRow = {
   id?: string;
   groomName: string | null;
   brideName: string | null;
+  groomParish?: string | null;
+  brideParish?: string | null;
   weddingDate: string | null;
   couplePhoto: string | null;
   preferredWeddingTime: string | null;
@@ -137,6 +139,9 @@ async function fetchStage5Weddings(
       registrationNumber: profile.registrationNumber,
       groomName: profile.groomName,
       brideName: profile.brideName,
+      // couple_profiles hanya menyimpan groomBaptismChurch/brideBaptismChurch (bukan asal paroki domisili)
+      groomParish: null,
+      brideParish: null,
       weddingDate: appRow.weddingDate ?? null,
       couplePhoto: profile.couplePhoto,
       preferredWeddingTime: profile.preferredWeddingTime,
@@ -200,6 +205,8 @@ function mergeWeddingAnnouncements(
       id: item.id,
       groomName: item.groomName,
       brideName: item.brideName,
+      groomParish: item.groomParish ?? null,
+      brideParish: item.brideParish ?? null,
       weddingDate: item.weddingDate,
       couplePhoto: item.couplePhoto,
       preferredWeddingTime: item.preferredWeddingTime,
@@ -221,6 +228,8 @@ function mergeWeddingAnnouncements(
       id: `manual-${m.id}`,
       groomName: m.groomName,
       brideName: m.brideName,
+      groomParish: m.groomParish,
+      brideParish: m.brideParish,
       weddingDate: m.weddingDate,
       couplePhoto: null,
       preferredWeddingTime: m.preferredWeddingTime,

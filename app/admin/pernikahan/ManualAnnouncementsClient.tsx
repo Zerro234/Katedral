@@ -12,6 +12,7 @@ import {
   CalendarDays,
   Clock,
   MapPin,
+  Church,
   AlertTriangle,
   Loader2,
   Megaphone,
@@ -21,6 +22,7 @@ import {
   DEFAULT_WEDDING_LOCATION,
   buildNameDateKeys,
   formatWeddingDateIndo,
+  formatWeddingParishesPlain,
   formatWeddingTimeIndo,
   getRevealDateKey,
   getWeddingStage,
@@ -39,6 +41,8 @@ type FormState = {
   id: string | null;
   groomName: string;
   brideName: string;
+  groomParish: string;
+  brideParish: string;
   weddingDate: string;
   preferredWeddingTime: string;
   location: string;
@@ -50,6 +54,8 @@ const EMPTY_FORM: FormState = {
   id: null,
   groomName: "",
   brideName: "",
+  groomParish: "",
+  brideParish: "",
   weddingDate: "",
   preferredWeddingTime: "10:00",
   location: "",
@@ -113,6 +119,8 @@ export default function ManualAnnouncementsClient({
       (item) =>
         item.groomName.toLowerCase().includes(q) ||
         item.brideName.toLowerCase().includes(q) ||
+        (item.groomParish ?? "").toLowerCase().includes(q) ||
+        (item.brideParish ?? "").toLowerCase().includes(q) ||
         item.location.toLowerCase().includes(q) ||
         (item.linkedRegistrationNumber ?? "").toLowerCase().includes(q)
     );
@@ -128,6 +136,8 @@ export default function ManualAnnouncementsClient({
       id: item.id,
       groomName: item.groomName,
       brideName: item.brideName,
+      groomParish: item.groomParish ?? "",
+      brideParish: item.brideParish ?? "",
       weddingDate: item.weddingDate,
       preferredWeddingTime: item.preferredWeddingTime ?? "10:00",
       location:
@@ -155,6 +165,8 @@ export default function ManualAnnouncementsClient({
           ...(isEdit ? { id: form.id } : {}),
           groomName: form.groomName,
           brideName: form.brideName,
+          groomParish: form.groomParish,
+          brideParish: form.brideParish,
           weddingDate: form.weddingDate,
           preferredWeddingTime: form.preferredWeddingTime,
           location: form.location,
@@ -361,7 +373,7 @@ export default function ManualAnnouncementsClient({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama mempelai, lokasi, atau no. registrasi..."
+            placeholder="Cari nama, asal paroki, lokasi, atau no. registrasi..."
             className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E8E0D0] bg-[#FAF7F2] text-sm text-[#2C1F14] placeholder:text-[#9C8B7A] focus:outline-none focus:border-[#B8960C]"
           />
         </div>
@@ -399,91 +411,106 @@ export default function ManualAnnouncementsClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EDE8DF]">
-              {filteredItems.map((item) => (
-                <tr
-                  key={item.id}
-                  className="hover:bg-[#FAF7F2] transition-colors"
-                >
-                  <td className="px-5 py-4 align-top">
-                    <p
-                      className="text-[17px] font-bold text-[#2C1F14] leading-snug"
-                      style={{ fontFamily: "var(--font-cormorant)" }}
-                    >
-                      {item.groomName} &amp; {item.brideName}
-                    </p>
-                    <p className="text-[11px] text-[#9C8B7A] mt-0.5 font-mono">
-                      {item.linkedRegistrationNumber
-                        ? `Ref: ${item.linkedRegistrationNumber}`
-                        : "Manual (tanpa no. registrasi)"}
-                    </p>
-                  </td>
-                  <td className="px-5 py-4 align-top text-[13px] text-[#6B5744] space-y-1 whitespace-nowrap">
-                    <div className="flex items-center gap-1.5">
-                      <CalendarDays size={13} className="text-[#B8960C]" />
-                      <span>{formatWeddingDateIndo(item.weddingDate)}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Clock size={13} className="text-[#B8960C]" />
-                      <span>
-                        {formatWeddingTimeIndo(item.preferredWeddingTime)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <MapPin size={13} className="text-[#B8960C]" />
-                      <span className="truncate max-w-[220px]">
-                        {item.location}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 align-top">
-                    {renderStatusBadge(item)}
-                  </td>
-                  <td className="px-5 py-4 align-top">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleTogglePublished(item)}
-                        className="p-2 rounded-lg border border-[#E8E0D0] text-[#6B5744] hover:bg-[#F5F0E8] hover:text-[#2C1F14] disabled:opacity-50 transition-colors cursor-pointer"
-                        title={
-                          item.isPublished
-                            ? "Sembunyikan dari publik"
-                            : "Tampilkan ke publik"
-                        }
-                        aria-label={
-                          item.isPublished
-                            ? "Sembunyikan dari publik"
-                            : "Tampilkan ke publik"
-                        }
+              {filteredItems.map((item) => {
+                const parishLine = formatWeddingParishesPlain(
+                  item.groomParish,
+                  item.brideParish
+                );
+                return (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-[#FAF7F2] transition-colors"
+                  >
+                    <td className="px-5 py-4 align-top">
+                      <p
+                        className="text-[17px] font-bold text-[#2C1F14] leading-snug"
+                        style={{ fontFamily: "var(--font-cormorant)" }}
                       >
-                        {item.isPublished ? (
-                          <EyeOff size={15} />
-                        ) : (
-                          <Eye size={15} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => openEditModal(item)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B8960C] text-[#B8960C] text-xs font-semibold hover:bg-[#FFF8E1] disabled:opacity-50 transition-colors cursor-pointer"
-                      >
-                        <Pencil size={13} /> Edit
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleDelete(item)}
-                        className="p-2 rounded-lg border border-[#E5C1C1] text-[#8B3A3A] hover:bg-[#FAEDED] disabled:opacity-50 transition-colors cursor-pointer"
-                        title="Hapus pengumuman"
-                        aria-label="Hapus pengumuman"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {item.groomName} &amp; {item.brideName}
+                      </p>
+                      {parishLine && (
+                        <p className="flex items-start gap-1.5 text-[12px] text-[#6B5744] mt-1">
+                          <Church
+                            size={12}
+                            className="text-[#B8960C] shrink-0 mt-0.5"
+                          />
+                          <span>{parishLine}</span>
+                        </p>
+                      )}
+                      <p className="text-[11px] text-[#9C8B7A] mt-1 font-mono">
+                        {item.linkedRegistrationNumber
+                          ? `Ref: ${item.linkedRegistrationNumber}`
+                          : "Manual (tanpa no. registrasi)"}
+                      </p>
+                    </td>
+                    <td className="px-5 py-4 align-top text-[13px] text-[#6B5744] space-y-1 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <CalendarDays size={13} className="text-[#B8960C]" />
+                        <span>{formatWeddingDateIndo(item.weddingDate)}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Clock size={13} className="text-[#B8960C]" />
+                        <span>
+                          {formatWeddingTimeIndo(item.preferredWeddingTime)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <MapPin size={13} className="text-[#B8960C]" />
+                        <span className="truncate max-w-[220px]">
+                          {item.location}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-4 align-top">
+                      {renderStatusBadge(item)}
+                    </td>
+                    <td className="px-5 py-4 align-top">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => handleTogglePublished(item)}
+                          className="p-2 rounded-lg border border-[#E8E0D0] text-[#6B5744] hover:bg-[#F5F0E8] hover:text-[#2C1F14] disabled:opacity-50 transition-colors cursor-pointer"
+                          title={
+                            item.isPublished
+                              ? "Sembunyikan dari publik"
+                              : "Tampilkan ke publik"
+                          }
+                          aria-label={
+                            item.isPublished
+                              ? "Sembunyikan dari publik"
+                              : "Tampilkan ke publik"
+                          }
+                        >
+                          {item.isPublished ? (
+                            <EyeOff size={15} />
+                          ) : (
+                            <Eye size={15} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => openEditModal(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B8960C] text-[#B8960C] text-xs font-semibold hover:bg-[#FFF8E1] disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <Pencil size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => handleDelete(item)}
+                          className="p-2 rounded-lg border border-[#E5C1C1] text-[#8B3A3A] hover:bg-[#FAEDED] disabled:opacity-50 transition-colors cursor-pointer"
+                          title="Hapus pengumuman"
+                          aria-label="Hapus pengumuman"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {filteredItems.length === 0 && (
                 <tr>
                   <td
@@ -572,6 +599,51 @@ export default function ManualAnnouncementsClient({
                       setForm((prev) => ({ ...prev, brideName: e.target.value }))
                     }
                     placeholder="Nama lengkap wanita"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
+                    Asal Paroki Pria{" "}
+                    <span className="font-normal normal-case text-[#9C8B7A]">
+                      (opsional)
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={form.groomParish}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        groomParish: e.target.value,
+                      }))
+                    }
+                    placeholder="cth: Paroki Katedral St. Yosef"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
+                    Asal Paroki Wanita{" "}
+                    <span className="font-normal normal-case text-[#9C8B7A]">
+                      (opsional)
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={form.brideParish}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        brideParish: e.target.value,
+                      }))
+                    }
+                    placeholder="cth: Paroki Stella Maris"
                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
                   />
                 </div>
