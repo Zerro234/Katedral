@@ -21,14 +21,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { getStageLabel } from "@/lib/marriage-config";
+import { formatWeddingDateIndo } from "@/lib/wedding-utils";
 
-const STAGE_NAMES = ["Pengisian Profil", "KPP", "Pemberkasan", "Kanonik", "Selesai"];
 const STAGE_BADGE: Record<number, { bg: string; color: string; border: string }> = {
   1: { bg: "#EAF0FA", color: "#2E4E85", border: "#A8BEDE" },
   2: { bg: "#FDF3D0", color: "#9A7A0A", border: "#E8D070" },
   3: { bg: "#FDF3D0", color: "#9A7A0A", border: "#E8D070" },
   4: { bg: "#F0EAF8", color: "#6A3D96", border: "#C8A8DE" },
-  5: { bg: "#EAF4ED", color: "#2E6B41", border: "#A8D5B4" },
+  5: { bg: "#EAF0FA", color: "#2E4E85", border: "#A8BEDE" },
+  6: { bg: "#EAF4ED", color: "#2E6B41", border: "#A8D5B4" },
+  7: { bg: "#E6F4F1", color: "#1D5B4C", border: "#9AD0C2" },
   98: { bg: "#FFF8E1", color: "#B8960C", border: "#E8D070" },
 };
 
@@ -47,9 +50,12 @@ const FILTER_OPTIONS = [
   { label: "Semua Tahap", val: "all" },
   { label: "Tahap 1 – Profil", val: "1" },
   { label: "Tahap 2 – KPP", val: "2" },
-  { label: "Tahap 3 – Pemberkasan", val: "3" },
+  { label: "Tahap 3 – Penyerahan Dokumen", val: "3" },
   { label: "Tahap 4 – Kanonik", val: "4" },
-  { label: "Tahap 5 – Selesai", val: "5" },
+  { label: "Tahap 5 – Pengumuman Pernikahan", val: "5" },
+  { label: "Tahap 6 – Pemberkatan", val: "6" },
+  { label: "Tahap 7 – Pengambilan Surat Kawin", val: "7" },
+  { label: "Menunggu Daftar Ulang", val: "98" },
   { label: "Dibatalkan", val: "99" },
   { label: "🔄 Daftar Ulang", val: "reregistration" },
 ];
@@ -103,9 +109,7 @@ export const columns: ColumnDef<App>[] = [
         ? { bg: "#FAEDED", color: "#8B3A3A", border: "#E8AAAA" }
         : STAGE_BADGE[s] ?? STAGE_BADGE[1];
       
-      let label = `Tahap ${s}: ${STAGE_NAMES[s - 1]}`;
-      if (s === 99) label = "Dibatalkan";
-      if (s === 98) label = "Daftar Ulang";
+      const label = getStageLabel(s);
       
       return (
         <span className="inline-flex px-2.5 py-1 text-[10px] font-bold uppercase rounded-full"
@@ -130,7 +134,7 @@ export const columns: ColumnDef<App>[] = [
       return (
         <span className="text-[13px]" style={{ color: "#6B5744" }}>
           {val
-            ? new Date(val).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+            ? formatWeddingDateIndo(val)
             : <span style={{ color: "#D4CAC0", fontStyle: "italic" }}>Belum ditentukan</span>}
         </span>
       );
@@ -150,7 +154,7 @@ export const columns: ColumnDef<App>[] = [
       const val = row.original.createdAt;
       return (
         <span className="text-[13px]" style={{ color: "#9C8B7A" }}>
-          {val ? new Date(val).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+          {val ? new Date(val).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Pontianak" }) : "—"}
         </span>
       );
     }

@@ -2,7 +2,8 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { coupleProfiles, marriageApplications, requiredDocuments } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { countDocs } from "@/lib/marriage-config";
 import { CheckCircle2, Circle, AlertTriangle, FileText, Info } from "lucide-react";
 import Link from "next/link";
 
@@ -11,7 +12,9 @@ export default async function DokumenPage() {
   if (!session) return null;
 
   const profileRecord = await db.select().from(coupleProfiles)
-    .where(eq(coupleProfiles.userId, session.user.id)).limit(1);
+    .where(eq(coupleProfiles.userId, session.user.id))
+    .orderBy(desc(coupleProfiles.createdAt))
+    .limit(1);
   const profile = profileRecord[0];
 
   if (!profile) {
@@ -38,14 +41,19 @@ export default async function DokumenPage() {
   }
 
   const appRecord = await db.select().from(marriageApplications)
-    .where(eq(marriageApplications.coupleProfileId, profile.id)).limit(1);
+    .where(eq(marriageApplications.coupleProfileId, profile.id))
+    .orderBy(desc(marriageApplications.createdAt))
+    .limit(1);
   const application = appRecord[0];
 
-  const docs = await db.select().from(requiredDocuments)
-    .where(eq(requiredDocuments.applicationId, application.id));
+  const docs = application
+    ? await db.select().from(requiredDocuments)
+        .where(eq(requiredDocuments.applicationId, application.id))
+    : [];
 
-  const receivedDocs = docs.filter((d) => d.isReceived).length;
-  const totalDocs = docs.length;
+  const docStats = countDocs(docs);
+  const receivedDocs = docStats.receivedRequired;
+  const totalDocs = docStats.totalRequired;
   const isComplete = receivedDocs === totalDocs && totalDocs > 0;
   const percent = totalDocs > 0 ? Math.round((receivedDocs / totalDocs) * 100) : 0;
 
@@ -73,7 +81,7 @@ export default async function DokumenPage() {
             <p className="text-[28px] font-bold leading-none"
                style={{ fontFamily: "var(--font-cormorant)", color: isComplete ? "#4A7C59" : "#B8960C" }}>
               {receivedDocs}
-              <span className="text-[18px] font-normal" style={{ color: "#9C8B7A" }}> / {totalDocs} dokumen</span>
+              <span className="text-[18px] font-normal" style={{ color: "#9C8B7A" }}> / {totalDocs} wajib{docStats.totalOptional > 0 ? ` (+${docStats.receivedOptional}/${docStats.totalOptional} opsional)` : ""}</span>
             </p>
           </div>
           <span
@@ -153,12 +161,27 @@ export default async function DokumenPage() {
                     >
                       {doc.documentName}
                     </p>
-                    {doc.isReceived && doc.receivedAt && (
-                      <p className="text-[11px] mt-0.5" style={{ color: "#4A7C59" }}>
-                        Diverifikasi {new Date(doc.receivedAt).toLocaleDateString("id-ID", {
-                          day: "numeric", month: "long", year: "numeric",
-                        })}
-                      </p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <span
+                        className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded"
+                        style={
+                          doc.isOptional
+                            ? { background: "#F5F0E8", color: "#9C8B7A", border: "1px solid #E8E0D0" }
+                            : { background: "#FDF3D0", color: "#9A7A0A", border: "1px solid #E8D070" }
+                        }
+                      >
+                        {doc.isOptional ? "Opsional" : "Wajib"}
+                      </span>
+                      {doc.isReceived && doc.receivedAt && (
+                        <p className="text-[11px]" style={{ color: "#4A7C59" }}>
+                          Diverifikasi {new Date(doc.receivedAt).toLocaleDateString("id-ID", {
+                            day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Pontianak",
+                          })}
+                        </p>
+                      )}
+                    </div>
+                    {doc.note && (
+                      <p className="text-[12px] italic mt-1" style={{ color: "#6B5744" }}>{doc.note}</p>
                     )}
                   </div>
                 </div>

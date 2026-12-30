@@ -32,6 +32,7 @@ export default async function AdminPernikahanPage(props: Props) {
           id: marriageApplications.id,
           currentStage: marriageApplications.currentStage,
           weddingDate: marriageApplications.weddingDate,
+          hideFromAnnouncement: marriageApplications.hideFromAnnouncement,
           regNum: coupleProfiles.registrationNumber,
           groom: coupleProfiles.groomName,
           bride: coupleProfiles.brideName,
@@ -64,7 +65,7 @@ export default async function AdminPernikahanPage(props: Props) {
   }));
 
   const stage5Refs: Stage5Reference[] = allApps
-    .filter((a) => a.currentStage === 5)
+    .filter((a) => (a.currentStage === 5 || a.currentStage === 6) && !a.hideFromAnnouncement)
     .map((a) => ({
       regNum: a.regNum,
       groom: a.groom,

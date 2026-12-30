@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { eq, like } from "drizzle-orm"; // <-- 'like' digunakan untuk mencari nomor berurutan
+import { desc, eq, like } from "drizzle-orm";
 import {
   coupleProfiles,
   marriageApplications,
@@ -11,20 +11,16 @@ import {
   notifications,
 } from "@/lib/db/schema";
 import { nanoid } from "nanoid";
+import {
+  buildRequiredDocuments,
+  normalizeBool,
+  normalizeText,
+} from "@/lib/marriage-config";
+import { getDateKeyInPontianak } from "@/lib/wedding-utils";
 
-const DEFAULT_DOCUMENTS = [
-  "Surat Baptis Pria",
-  "Surat Baptis Wanita",
-  "Fotokopi KTP Pria",
-  "Fotokopi KTP Wanita",
-  "Surat Pengantar Paroki",
-  "Surat Keterangan Belum Menikah Pria",
-  "Surat Keterangan Belum Menikah Wanita",
-  "Akta Kelahiran Pria",
-  "Akta Kelahiran Wanita",
-  "Foto Pasangan Calon Pengantin",
-  "Surat Izin Orang Tua",
-];
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
 
 export async function POST(req: Request) {
   try {
@@ -36,15 +32,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const {
-      groomName, groomBirthdate, groomReligion, groomOccupation,
-      groomPhone, groomBaptismChurch, groomFatherName, groomMotherName,
-      brideName, brideBirthdate, brideReligion, brideOccupation,
-      bridePhone, brideBaptismChurch, brideFatherName, brideMotherName,
-      preferredWeddingDate, preferredWeddingTime, postMarriageAddress, ceremonyType,
-      couplePhoto,
-    } = body;
+    const body = (await req.json()) as Record<string, unknown>;
+
+    const groomName = normalizeText(body.groomName);
+    const brideName = normalizeText(body.brideName);
+    const groomReligion = normalizeText(body.groomReligion);
+    const brideReligion = normalizeText(body.brideReligion);
 
     if (!groomName || !brideName || !groomReligion || !brideReligion) {
       return NextResponse.json(
@@ -53,36 +46,64 @@ export async function POST(req: Request) {
       );
     }
 
-    // ═══════════════════ LOGIKA BARU: NOMOR REGISTRASI BERURUTAN ═══════════════════
-    
-    // 1. Dapatkan tanggal hari ini secara aman di zona waktu WIB (Asia/Jakarta)
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Jakarta',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    });
-    const parts = formatter.formatToParts(new Date());
-    const y = parts.find(p => p.type === 'year')?.value;
-    const m = parts.find(p => p.type === 'month')?.value;
-    const d = parts.find(p => p.type === 'day')?.value;
-    const dateStr = `${y}${m}${d}`; // Hasil: 20260804
+    const profileData = {
+      groomName,
+      groomBirthdate: normalizeText(body.groomBirthdate),
+      groomReligion,
+      groomOccupation: normalizeText(body.groomOccupation),
+      groomPhone: normalizeText(body.groomPhone),
+      groomBaptismChurch: normalizeText(body.groomBaptismChurch),
+      groomFatherName: normalizeText(body.groomFatherName),
+      groomMotherName: normalizeText(body.groomMotherName),
+      groomParish: normalizeText(body.groomParish),
+      groomIsKatedralParishioner: normalizeBool(body.groomIsKatedralParishioner),
+      groomMaritalStatus: normalizeText(body.groomMaritalStatus),
+      groomSpecialStatus: normalizeText(body.groomSpecialStatus),
 
+      brideName,
+      brideBirthdate: normalizeText(body.brideBirthdate),
+      brideReligion,
+      brideOccupation: normalizeText(body.brideOccupation),
+      bridePhone: normalizeText(body.bridePhone),
+      brideBaptismChurch: normalizeText(body.brideBaptismChurch),
+      brideFatherName: normalizeText(body.brideFatherName),
+      brideMotherName: normalizeText(body.brideMotherName),
+      brideParish: normalizeText(body.brideParish),
+      brideIsKatedralParishioner: normalizeBool(body.brideIsKatedralParishioner),
+      brideMaritalStatus: normalizeText(body.brideMaritalStatus),
+      brideSpecialStatus: normalizeText(body.brideSpecialStatus),
+
+      witness1Name: normalizeText(body.witness1Name),
+      witness2Name: normalizeText(body.witness2Name),
+
+      preferredWeddingDate: normalizeText(body.preferredWeddingDate),
+      preferredWeddingTime: normalizeText(body.preferredWeddingTime),
+      postMarriageAddress: normalizeText(body.postMarriageAddress),
+      ceremonyType: normalizeText(body.ceremonyType),
+      couplePhoto: normalizeText(body.couplePhoto),
+    };
+
+    // Nomor registrasi berurutan berbasis zona waktu Asia/Pontianak (WIB)
+    const dateStr = getDateKeyInPontianak().replace(/-/g, "");
     const prefix = `KP-${dateStr}-`;
 
-    // 2. Hitung berapa pendaftar yang sudah ada di database pada tanggal yang sama
-    const todayRegistrations = await db.select({ id: coupleProfiles.id })
+    const todayRegistrations = await db
+      .select({ registrationNumber: coupleProfiles.registrationNumber })
       .from(coupleProfiles)
       .where(like(coupleProfiles.registrationNumber, `${prefix}%`));
 
-    // 3. Buat nomor urut baru (+1 dari total pendaftar hari ini)
-    const sequence = todayRegistrations.length + 1;
-    const sequenceStr = String(sequence).padStart(3, '0'); // Format urutan jadi 001, 002, dst
+    let maxSeq = 0;
+    for (const row of todayRegistrations) {
+      const reg = row.registrationNumber ?? "";
+      const suffix = reg.startsWith(prefix) ? reg.slice(prefix.length) : "";
+      const num = Number.parseInt(suffix, 10);
+      if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+    }
 
-    // 4. Gabungkan menjadi format final: KP-20260804-001
+    const sequenceStr = String(maxSeq + 1).padStart(3, "0");
     const registrationNumber = `${prefix}${sequenceStr}`;
 
-    // ═══════════════════════════════════════════════════════════════════════════════
+    const generatedDocs = buildRequiredDocuments(profileData);
 
     await db.transaction(async (tx) => {
       const profileId = nanoid();
@@ -90,15 +111,7 @@ export async function POST(req: Request) {
         id: profileId,
         userId: session.user.id,
         registrationNumber,
-        groomName, groomBirthdate, groomReligion, groomOccupation,
-        groomPhone, groomBaptismChurch, groomFatherName, groomMotherName,
-        brideName, brideBirthdate, brideReligion, brideOccupation,
-        bridePhone, brideBaptismChurch, brideFatherName, brideMotherName,
-        preferredWeddingDate: preferredWeddingDate || null,
-        preferredWeddingTime: preferredWeddingTime || null,
-        postMarriageAddress: postMarriageAddress || null,
-        ceremonyType: ceremonyType || null,
-        couplePhoto: couplePhoto || null,
+        ...profileData,
       });
 
       const applicationId = nanoid();
@@ -117,13 +130,16 @@ export async function POST(req: Request) {
         changedBy: session.user.id,
       });
 
-      const docsToInsert = DEFAULT_DOCUMENTS.map((docName) => ({
-        id: nanoid(),
-        applicationId,
-        documentName: docName,
-        isReceived: false,
-      }));
-      await tx.insert(requiredDocuments).values(docsToInsert);
+      await tx.insert(requiredDocuments).values(
+        generatedDocs.map((doc) => ({
+          id: nanoid(),
+          applicationId,
+          documentName: doc.documentName,
+          isReceived: false,
+          isOptional: doc.isOptional,
+          docGroup: doc.docGroup,
+        }))
+      );
 
       await tx.insert(notifications).values({
         id: nanoid(),
@@ -143,7 +159,6 @@ export async function POST(req: Request) {
   }
 }
 
-// ═══════════════════ FUNGSI UPDATE DATA (EDIT) ═══════════════════
 export async function PUT(req: Request) {
   try {
     const session = await auth.api.getSession({
@@ -154,37 +169,135 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const {
-      id,
-      groomName, groomBirthdate, groomReligion, groomOccupation,
-      groomPhone, groomBaptismChurch, groomFatherName, groomMotherName,
-      brideName, brideBirthdate, brideReligion, brideOccupation,
-      bridePhone, brideBaptismChurch, brideFatherName, brideMotherName,
-      preferredWeddingDate, preferredWeddingTime, postMarriageAddress, ceremonyType,
-      couplePhoto,
-    } = body;
+    const body = (await req.json()) as Record<string, unknown>;
+    const id = typeof body.id === "string" ? body.id : "";
 
-    const existingProfile = await db.select().from(coupleProfiles)
-      .where(eq(coupleProfiles.userId, session.user.id)).limit(1);
+    const existingRecords = await db
+      .select()
+      .from(coupleProfiles)
+      .where(eq(coupleProfiles.userId, session.user.id))
+      .orderBy(desc(coupleProfiles.createdAt))
+      .limit(1);
 
-    if (existingProfile.length === 0 || existingProfile[0].id !== id) {
-      return NextResponse.json({ error: "Profil tidak ditemukan atau akses ditolak." }, { status: 404 });
+    const existing = existingRecords[0];
+    if (!existing || existing.id !== id) {
+      return NextResponse.json(
+        { error: "Profil tidak ditemukan atau akses ditolak." },
+        { status: 404 }
+      );
     }
 
-    await db.update(coupleProfiles)
-      .set({
-        groomName, groomBirthdate, groomReligion, groomOccupation,
-        groomPhone, groomBaptismChurch, groomFatherName, groomMotherName,
-        brideName, brideBirthdate, brideReligion, brideOccupation,
-        bridePhone, brideBaptismChurch, brideFatherName, brideMotherName,
-        preferredWeddingDate: preferredWeddingDate || null,
-        preferredWeddingTime: preferredWeddingTime || null,
-        postMarriageAddress: postMarriageAddress || null,
-        ceremonyType: ceremonyType || null,
-        couplePhoto: couplePhoto || null,
-      })
-      .where(eq(coupleProfiles.id, id));
+    const latestApps = await db
+      .select()
+      .from(marriageApplications)
+      .where(eq(marriageApplications.coupleProfileId, existing.id))
+      .orderBy(desc(marriageApplications.createdAt))
+      .limit(1);
+    const latestApp = latestApps[0];
+
+    if (latestApp && latestApp.currentStage !== 1) {
+      return NextResponse.json(
+        { error: "Profil hanya dapat diubah selama masih berada di Tahap 1." },
+        { status: 403 }
+      );
+    }
+
+    const updatePayload: Record<string, string | boolean | null> = {};
+    const textKeys = [
+      "groomName",
+      "groomBirthdate",
+      "groomReligion",
+      "groomOccupation",
+      "groomPhone",
+      "groomBaptismChurch",
+      "groomFatherName",
+      "groomMotherName",
+      "groomParish",
+      "groomMaritalStatus",
+      "groomSpecialStatus",
+      "brideName",
+      "brideBirthdate",
+      "brideReligion",
+      "brideOccupation",
+      "bridePhone",
+      "brideBaptismChurch",
+      "brideFatherName",
+      "brideMotherName",
+      "brideParish",
+      "brideMaritalStatus",
+      "brideSpecialStatus",
+      "witness1Name",
+      "witness2Name",
+      "preferredWeddingDate",
+      "preferredWeddingTime",
+      "postMarriageAddress",
+      "ceremonyType",
+      "couplePhoto",
+    ] as const;
+
+    for (const key of textKeys) {
+      if (hasOwn(body, key)) {
+        updatePayload[key] = normalizeText(body[key]);
+      }
+    }
+
+    if (hasOwn(body, "groomIsKatedralParishioner")) {
+      updatePayload.groomIsKatedralParishioner = normalizeBool(body.groomIsKatedralParishioner);
+    }
+    if (hasOwn(body, "brideIsKatedralParishioner")) {
+      updatePayload.brideIsKatedralParishioner = normalizeBool(body.brideIsKatedralParishioner);
+    }
+
+    const mergedForDocs = {
+      groomReligion: (hasOwn(updatePayload, "groomReligion") ? updatePayload.groomReligion : existing.groomReligion) as string | null,
+      brideReligion: (hasOwn(updatePayload, "brideReligion") ? updatePayload.brideReligion : existing.brideReligion) as string | null,
+      groomBirthdate: (hasOwn(updatePayload, "groomBirthdate") ? updatePayload.groomBirthdate : existing.groomBirthdate) as string | null,
+      brideBirthdate: (hasOwn(updatePayload, "brideBirthdate") ? updatePayload.brideBirthdate : existing.brideBirthdate) as string | null,
+      groomIsKatedralParishioner: (hasOwn(updatePayload, "groomIsKatedralParishioner") ? updatePayload.groomIsKatedralParishioner : existing.groomIsKatedralParishioner) as boolean | null,
+      brideIsKatedralParishioner: (hasOwn(updatePayload, "brideIsKatedralParishioner") ? updatePayload.brideIsKatedralParishioner : existing.brideIsKatedralParishioner) as boolean | null,
+      groomMaritalStatus: (hasOwn(updatePayload, "groomMaritalStatus") ? updatePayload.groomMaritalStatus : existing.groomMaritalStatus) as string | null,
+      brideMaritalStatus: (hasOwn(updatePayload, "brideMaritalStatus") ? updatePayload.brideMaritalStatus : existing.brideMaritalStatus) as string | null,
+      groomSpecialStatus: (hasOwn(updatePayload, "groomSpecialStatus") ? updatePayload.groomSpecialStatus : existing.groomSpecialStatus) as string | null,
+      brideSpecialStatus: (hasOwn(updatePayload, "brideSpecialStatus") ? updatePayload.brideSpecialStatus : existing.brideSpecialStatus) as string | null,
+    };
+
+    await db.transaction(async (tx) => {
+      if (Object.keys(updatePayload).length > 0) {
+        await tx
+          .update(coupleProfiles)
+          .set(updatePayload)
+          .where(eq(coupleProfiles.id, id));
+      }
+
+      // Sinkron ulang checklist hanya jika belum ada dokumen yang diterima ATAU catatan admin
+      if (latestApp && latestApp.currentStage === 1) {
+        const existingDocs = await tx
+          .select()
+          .from(requiredDocuments)
+          .where(eq(requiredDocuments.applicationId, latestApp.id));
+
+        const hasAdminActivity = existingDocs.some(
+          (d) => Boolean(d.isReceived) || Boolean(d.note && d.note.trim())
+        );
+
+        if (!hasAdminActivity) {
+          const regenerated = buildRequiredDocuments(mergedForDocs);
+          await tx
+            .delete(requiredDocuments)
+            .where(eq(requiredDocuments.applicationId, latestApp.id));
+          await tx.insert(requiredDocuments).values(
+            regenerated.map((doc) => ({
+              id: nanoid(),
+              applicationId: latestApp.id,
+              documentName: doc.documentName,
+              isReceived: false,
+              isOptional: doc.isOptional,
+              docGroup: doc.docGroup,
+            }))
+          );
+        }
+      }
+    });
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {

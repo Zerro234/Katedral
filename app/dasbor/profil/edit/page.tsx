@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { coupleProfiles, marriageApplications } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { ProfileForm } from "../profile-form"; 
 
@@ -14,7 +14,9 @@ export default async function EditProfilPage() {
 
   // 1. Ambil data profil pasangan saat ini
   const profileRecord = await db.select().from(coupleProfiles)
-    .where(eq(coupleProfiles.userId, session.user.id)).limit(1);
+    .where(eq(coupleProfiles.userId, session.user.id))
+    .orderBy(desc(coupleProfiles.createdAt))
+    .limit(1);
   const profile = profileRecord[0];
 
   if (!profile) {
@@ -23,7 +25,9 @@ export default async function EditProfilPage() {
 
   // 2. Ambil data pendaftaran untuk mengecek tahap (Stage)
   const appRecord = await db.select().from(marriageApplications)
-    .where(eq(marriageApplications.coupleProfileId, profile.id)).limit(1);
+    .where(eq(marriageApplications.coupleProfileId, profile.id))
+    .orderBy(desc(marriageApplications.createdAt))
+    .limit(1);
   const application = appRecord[0];
 
   // KEAMANAN GANDA: Tolak akses jika user memaksa masuk ke URL edit namun sudah lewat Tahap 1

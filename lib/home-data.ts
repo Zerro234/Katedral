@@ -71,8 +71,9 @@ async function fetchStage5Weddings(
 ): Promise<AutoWeddingInternal[]> {
   const { data: apps, error: appsError } = await supabase
     .from("marriage_applications")
-    .select("id, coupleProfileId, weddingDate")
-    .eq("currentStage", 5);
+    .select("id, coupleProfileId, weddingDate, weddingLocation, hideFromAnnouncement")
+    .in("currentStage", [5, 6])
+    .eq("hideFromAnnouncement", false);
 
   if (appsError) throw appsError;
   if (!apps || apps.length === 0) return [];
@@ -90,7 +91,7 @@ async function fetchStage5Weddings(
   const { data: profiles, error: profilesError } = await supabase
     .from("couple_profiles")
     .select(
-      "id, registrationNumber, groomName, brideName, couplePhoto, preferredWeddingTime"
+      "id, registrationNumber, groomName, brideName, groomParish, brideParish, couplePhoto, preferredWeddingTime"
     )
     .in("id", profileIds);
 
@@ -102,6 +103,8 @@ async function fetchStage5Weddings(
       registrationNumber: string | null;
       groomName: string | null;
       brideName: string | null;
+      groomParish: string | null;
+      brideParish: string | null;
       couplePhoto: string | null;
       preferredWeddingTime: string | null;
     }
@@ -113,6 +116,8 @@ async function fetchStage5Weddings(
       registrationNumber?: string | null;
       groomName?: string | null;
       brideName?: string | null;
+      groomParish?: string | null;
+      brideParish?: string | null;
       couplePhoto?: string | null;
       preferredWeddingTime?: string | null;
     };
@@ -120,6 +125,8 @@ async function fetchStage5Weddings(
       registrationNumber: row.registrationNumber ?? null,
       groomName: row.groomName ?? null,
       brideName: row.brideName ?? null,
+      groomParish: row.groomParish ?? null,
+      brideParish: row.brideParish ?? null,
       couplePhoto: row.couplePhoto ?? null,
       preferredWeddingTime: row.preferredWeddingTime ?? null,
     });
@@ -131,6 +138,7 @@ async function fetchStage5Weddings(
       id: string;
       coupleProfileId: string;
       weddingDate?: string | null;
+      weddingLocation?: string | null;
     };
     const profile = profileMap.get(appRow.coupleProfileId);
     if (!profile) continue;
@@ -139,13 +147,12 @@ async function fetchStage5Weddings(
       registrationNumber: profile.registrationNumber,
       groomName: profile.groomName,
       brideName: profile.brideName,
-      // couple_profiles hanya menyimpan groomBaptismChurch/brideBaptismChurch (bukan asal paroki domisili)
-      groomParish: null,
-      brideParish: null,
+      groomParish: profile.groomParish,
+      brideParish: profile.brideParish,
       weddingDate: appRow.weddingDate ?? null,
       couplePhoto: profile.couplePhoto,
       preferredWeddingTime: profile.preferredWeddingTime,
-      location: DEFAULT_WEDDING_LOCATION,
+      location: appRow.weddingLocation?.trim() || DEFAULT_WEDDING_LOCATION,
       source: "auto",
     });
   }

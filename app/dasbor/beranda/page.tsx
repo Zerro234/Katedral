@@ -6,22 +6,17 @@ import { eq, desc } from "drizzle-orm";
 import Link from "next/link";
 import { CheckCircle2, Circle, Clock, AlertCircle, FileText, ChevronRight, Church, Info } from "lucide-react";
 import DaftarUlangButton from "./DaftarUlangButton";
+import { STAGE_NAMES, STAGE_DESC, countDocs, formatWeddingDateIndoWithWeekday, PAYMENT_STATUS_LABELS, getStageLabel } from "@/lib/marriage-config";
+import { DEFAULT_WEDDING_LOCATION, formatWeddingTimeIndo } from "@/lib/wedding-utils";
 
-const STAGE_NAMES = ["Pengisian Profil", "Kursus KPP", "Penyerahan Dokumen", "Penyelidikan Kanonik", "Pemberkatan Nikah"];
-const STAGE_DESC: Record<number, string> = {
-  1: "Profil tersimpan. Tunggu info jadwal KPP dari sekretariat.",
-  2: "Anda di tahap KPP. Hadiri kursus sesuai jadwal.",
-  3: "Kumpulkan dokumen fisik ke sekretariat paroki.",
-  4: "Penyelidikan Kanonik sedang dijadwalkan bersama Romo.",
-  5: "Semua persiapan selesai! Menunggu hari pemberkatan.",
-};
+// STAGE_NAMES & STAGE_DESC diimpor dari lib/marriage-config.ts
 
 export default async function BerandaDasborPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = session.user;
 
-  const profileRecord = await db.select().from(coupleProfiles).where(eq(coupleProfiles.userId, user.id)).limit(1);
+  const profileRecord = await db.select().from(coupleProfiles).where(eq(coupleProfiles.userId, user.id)).orderBy(desc(coupleProfiles.createdAt)).limit(1);
   const profile = profileRecord[0];
 
   // ── STATE: BELUM ADA PROFIL ──
@@ -62,7 +57,7 @@ export default async function BerandaDasborPage() {
         <h3 className="text-lg font-bold mb-4" style={{ fontFamily: "var(--font-cormorant)", color: "#2C1F14" }}>
           Alur Pendaftaran Pernikahan
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
           {STAGE_NAMES.map((name, i) => (
             <div key={i} className="card-sacred p-4 text-center opacity-50">
               <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold mx-auto mb-3 text-[14px]"
@@ -80,8 +75,9 @@ export default async function BerandaDasborPage() {
   const allHistory = await db.select().from(stageHistory).where(eq(stageHistory.applicationId, application.id)).orderBy(desc(stageHistory.changedAt));
   const adminMessage = allHistory[0]?.note || "Berkas pendaftaran sedang ditinjau.";
   const docs = await db.select().from(requiredDocuments).where(eq(requiredDocuments.applicationId, application.id));
-  const receivedDocs = docs.filter((d) => d.isReceived).length;
-  const totalDocs = docs.length;
+  const docStats = countDocs(docs);
+  const receivedDocs = docStats.receivedRequired;
+  const totalDocs = docStats.totalRequired;
   const isCanceled = application.currentStage === 99;
   const isPendingDaftarUlang = application.currentStage === 98;
 
@@ -147,7 +143,7 @@ export default async function BerandaDasborPage() {
             const dimmed = isCanceled || isPendingDaftarUlang;
             return (
               <div key={i} className="flex items-center">
-                <div className="flex flex-col items-center w-28">
+                <div className="flex flex-col items-center w-24">
                   <div className="w-10 h-10 rounded-full flex items-center justify-center border-2 mb-2 transition-all"
                     style={{
                       background: dimmed ? "#F0EDEB" : done ? "#EAF4ED" : current ? "#B8960C" : "#F5F0E8",
@@ -163,7 +159,7 @@ export default async function BerandaDasborPage() {
                   </span>
                 </div>
                 {i < STAGE_NAMES.length - 1 && (
-                  <div className="w-14 h-0.5 -mx-3 z-0 rounded-full"
+                  <div className="w-8 h-0.5 -mx-2 z-0 rounded-full"
                     style={{ background: !dimmed && step < application.currentStage ? "#4A7C59" : "#E8E0D0" }} />
                 )}
               </div>
@@ -254,10 +250,10 @@ export default async function BerandaDasborPage() {
                   Jadwal Pemberkatan
                 </p>
                 <h2 className="text-2xl font-bold" style={{ fontFamily: "var(--font-cormorant)", color: "#2C1F14" }}>
-                  {new Date(application.weddingDate).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                  {formatWeddingDateIndoWithWeekday(application.weddingDate)}
                 </h2>
                 <p className="text-[14px] mt-1 font-medium" style={{ color: "#6B5744" }}>
-                  {(application.weddingDate as string).includes("T") ? `${(application.weddingDate as string).substring(11, 16)} WIB · ` : ""}Katedral Santo Yosef
+                  {(application.weddingDate as string).includes("T") ? `${formatWeddingTimeIndo(null, application.weddingDate as string)} · ` : ""}{application.weddingLocation || DEFAULT_WEDDING_LOCATION}
                 </p>
               </div>
             )}
@@ -336,6 +332,14 @@ export default async function BerandaDasborPage() {
                 <p className="text-[13px]" style={{ color: "#6B5744" }}>
                   {STAGE_DESC[application.currentStage ?? 1]}
                 </p>
+                {(application.currentStage ?? 1) >= 5 && (
+                  <div className="mt-3 pt-3 text-[12px]" style={{ borderTop: "1px solid #F0EBE3" }}>
+                    <span style={{ color: "#9C8B7A" }}>Administrasi: </span>
+                    <span className="font-bold" style={{ color: application.paymentStatus === "LUNAS" ? "#4A7C59" : "#9A7A0A" }}>
+                      {PAYMENT_STATUS_LABELS[application.paymentStatus] || application.paymentStatus}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -363,8 +367,11 @@ export default async function BerandaDasborPage() {
             </div>
             <div className="p-5">
               <div className="flex justify-between text-[13px] mb-2">
-                <span style={{ color: "#9C8B7A" }}>Progres Berkas</span>
-                <span className="font-bold" style={{ color: "#4A7C59" }}>{receivedDocs} dari {totalDocs} diterima</span>
+                <span style={{ color: "#9C8B7A" }}>Progres Berkas Wajib</span>
+                <span className="font-bold" style={{ color: "#4A7C59" }}>
+                  {receivedDocs} dari {totalDocs} wajib diterima
+                  {docStats.totalOptional > 0 ? ` (+${docStats.receivedOptional}/${docStats.totalOptional} opsional)` : ""}
+                </span>
               </div>
               <div className="w-full h-1.5 rounded-full mb-5 overflow-hidden" style={{ background: "#F0EBE3" }}>
                 <div className="h-full rounded-full transition-all duration-700"
@@ -380,7 +387,11 @@ export default async function BerandaDasborPage() {
                     </div>
                     <div>
                       <p className="text-[12px] font-medium leading-tight" style={{ color: doc.isReceived ? "#2C1F14" : "#9C8B7A" }}>{doc.documentName}</p>
-                      {doc.isReceived && <p className="text-[10px] font-bold uppercase mt-0.5" style={{ color: "#4A7C59" }}>Diterima</p>}
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                        {doc.isOptional && <span className="text-[10px] font-bold uppercase" style={{ color: "#9C8B7A" }}>Opsional</span>}
+                        {doc.isReceived && <p className="text-[10px] font-bold uppercase" style={{ color: "#4A7C59" }}>Diterima</p>}
+                      </div>
+                      {doc.note && <p className="text-[11px] italic mt-0.5" style={{ color: "#6B5744" }}>{doc.note}</p>}
                     </div>
                   </div>
                 ))}
@@ -401,8 +412,8 @@ export default async function BerandaDasborPage() {
             <div className="relative pl-5" style={{ borderLeft: "2px solid #E8E0D0" }}>
               {allHistory.map((h, i) => {
                 const isCancel = h.stageNumber === 99;
-                const date = h.changedAt ? new Date(h.changedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "—";
-                const time = h.changedAt ? new Date(h.changedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
+                const date = h.changedAt ? new Date(h.changedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Pontianak" }) : "—";
+                const time = h.changedAt ? new Date(h.changedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Pontianak" }) : "";
                 return (
                   <div key={i} className="relative mb-5 last:mb-0">
                     <div className="absolute -left-[21px] top-1 w-3 h-3 rounded-full border-2"
@@ -410,7 +421,7 @@ export default async function BerandaDasborPage() {
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
                         style={isCancel ? { background: "#FAEDED", color: "#8B3A3A" } : { background: "#FDF3D0", color: "#9A7A0A" }}>
-                        {isCancel ? "Dibatalkan" : `Tahap ${h.stageNumber}`}
+                        {getStageLabel(h.stageNumber)}
                       </span>
                       <span className="text-[11px]" style={{ color: "#9C8B7A" }}>{date} · {time}</span>
                     </div>

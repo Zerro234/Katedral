@@ -1,4 +1,6 @@
 import { Resend } from "resend";
+import { formatWeddingDateIndoWithWeekday } from "./marriage-config";
+import { DEFAULT_WEDDING_LOCATION, formatWeddingTimeIndo } from "./wedding-utils";
 
 const FROM = "Katedral Santo Yosef <noreply@katedralpontianak.com>";
 
@@ -213,20 +215,21 @@ export async function sendCeremonyScheduleEmail({
   name,
   regNum,
   weddingDate,
+  weddingLocation,
 }: {
   to: string;
   name: string;
   regNum: string;
   weddingDate: string;
+  weddingLocation?: string | null;
 }) {
   const resend = getResend();
   if (!resend) return;
-  const dateStr = new Date(weddingDate).toLocaleDateString("id-ID", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
-  });
+  const dateStr = formatWeddingDateIndoWithWeekday(weddingDate);
   const timeStr = weddingDate.includes("T")
-    ? ` pukul ${weddingDate.substring(11, 16)} WIB`
+    ? ` pukul ${formatWeddingTimeIndo(null, weddingDate)}`
     : "";
+  const locationLabel = (weddingLocation ?? "").trim() || DEFAULT_WEDDING_LOCATION;
   const body = `
     <p>Yth. <strong>${name}</strong>,</p>
     <p>Selamat! 🎉 Kami dengan sukacita memberitahukan bahwa jadwal Pemberkatan Pernikahan Anda telah ditetapkan.</p>
@@ -235,7 +238,7 @@ export async function sendCeremonyScheduleEmail({
       <div class="value">${regNum}</div>
     </div>
     <p style="text-align:center; font-size:18px; font-weight:700; color:#2D6A4F;">${dateStr}${timeStr}</p>
-    <p>Tempat: <strong>Katedral Santo Yosef Pontianak</strong></p>
+    <p>Tempat: <strong>${locationLabel}</strong></p>
     <p>Silakan hubungi sekretariat paroki jika ada pertanyaan mengenai persiapan teknis hari pemberkatan.</p>
     <a href="${process.env.NEXT_PUBLIC_APP_URL}/dasbor/beranda" class="cta">Lihat Dasbor Saya →</a>
   `;

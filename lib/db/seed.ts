@@ -28,21 +28,15 @@ import {
   contents,
 } from "./schema";
 import { nanoid } from "nanoid";
+import { buildRequiredDocuments } from "../marriage-config";
 
-// 11 dokumen default yang wajib disiapkan
-const DEFAULT_DOCUMENTS = [
-  "Surat Baptis Pria",
-  "Surat Baptis Wanita",
-  "Fotokopi KTP Pria",
-  "Fotokopi KTP Wanita",
-  "Surat Pengantar Paroki",
-  "Surat Keterangan Belum Menikah Pria",
-  "Surat Keterangan Belum Menikah Wanita",
-  "Akta Kelahiran Pria",
-  "Akta Kelahiran Wanita",
-  "Pas Foto (Berdampingan)",
-  "Surat Izin Orang Tua",
-];
+// Dokumen default diambil dari generator terpusat lib/marriage-config.ts
+const DEFAULT_DOCUMENTS = buildRequiredDocuments({
+  groomReligion: "Katolik",
+  brideReligion: "Katolik",
+  groomIsKatedralParishioner: true,
+  brideIsKatedralParishioner: true,
+});
 
 async function seed() {
   console.log("🌱 Memulai seeding database...\n");
@@ -313,38 +307,46 @@ async function seed() {
     documentName: string;
     isReceived: boolean;
     receivedAt: Date | null;
+    isOptional: boolean;
+    docGroup: string;
   }> = [];
 
-  // Couple 1 - 5 dari 11 dokumen sudah diterima
-  DEFAULT_DOCUMENTS.forEach((docName, idx) => {
+  // Couple 1 - 5 dokumen pertama sudah diterima
+  DEFAULT_DOCUMENTS.forEach((doc, idx) => {
     docValues.push({
       id: nanoid(),
       applicationId: app1Id,
-      documentName: docName,
+      documentName: doc.documentName,
       isReceived: idx < 5,
       receivedAt: idx < 5 ? new Date("2026-03-15") : null,
+      isOptional: doc.isOptional,
+      docGroup: doc.docGroup,
     });
   });
 
-  // Couple 2 - 3 dari 11 dokumen sudah diterima
-  DEFAULT_DOCUMENTS.forEach((docName, idx) => {
+  // Couple 2 - 3 dokumen pertama sudah diterima
+  DEFAULT_DOCUMENTS.forEach((doc, idx) => {
     docValues.push({
       id: nanoid(),
       applicationId: app2Id,
-      documentName: docName,
+      documentName: doc.documentName,
       isReceived: idx < 3,
       receivedAt: idx < 3 ? new Date("2026-03-20") : null,
+      isOptional: doc.isOptional,
+      docGroup: doc.docGroup,
     });
   });
 
   // Couple 3 - belum ada dokumen yang diterima
-  DEFAULT_DOCUMENTS.forEach((docName) => {
+  DEFAULT_DOCUMENTS.forEach((doc) => {
     docValues.push({
       id: nanoid(),
       applicationId: app3Id,
-      documentName: docName,
+      documentName: doc.documentName,
       isReceived: false,
       receivedAt: null,
+      isOptional: doc.isOptional,
+      docGroup: doc.docGroup,
     });
   });
 
@@ -373,7 +375,7 @@ async function seed() {
     {
       id: nanoid(),
       userId: couple1Id,
-      message: "Anda memasuki tahap Dokumen. Silakan lengkapi 11 dokumen persyaratan.",
+      message: "Anda memasuki tahap Penyerahan Dokumen. Silakan lengkapi dokumen persyaratan wajib.",
       isRead: false,
       createdAt: new Date("2026-03-10"),
     },
@@ -405,7 +407,7 @@ async function seed() {
   // ============================================
   console.log("📰 Membuat konten berita...");
 
-  db.insert(contents).values([
+  await db.insert(contents).values([
     {
       id: nanoid(),
       type: "NEWS",

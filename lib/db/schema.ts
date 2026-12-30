@@ -101,6 +101,17 @@ export const coupleProfiles = pgTable("couple_profiles", {
   brideOccupation: text("brideOccupation"),
   brideFatherName: text("brideFatherName"),
   brideMotherName: text("brideMotherName"),
+  // === Tambahan Asal Paroki, Status & Saksi ===
+  groomParish: text("groomParish"),
+  brideParish: text("brideParish"),
+  groomIsKatedralParishioner: boolean("groomIsKatedralParishioner"),
+  brideIsKatedralParishioner: boolean("brideIsKatedralParishioner"),
+  groomMaritalStatus: varchar("groomMaritalStatus", { length: 30 }),
+  brideMaritalStatus: varchar("brideMaritalStatus", { length: 30 }),
+  groomSpecialStatus: text("groomSpecialStatus"),
+  brideSpecialStatus: text("brideSpecialStatus"),
+  witness1Name: text("witness1Name"),
+  witness2Name: text("witness2Name"),
   // === Informasi Perkawinan ===
   postMarriageAddress: text("postMarriageAddress"),
   ceremonyType: varchar("ceremonyType", { length: 20 }), // "Misa" | "Tanpa Misa"
@@ -123,8 +134,15 @@ export const marriageApplications = pgTable("marriage_applications", {
     .notNull()
     .references(() => coupleProfiles.id, { onDelete: "cascade" }),
   priestId: text("priestId").references(() => users.id), // Romo yang ditugaskan
-  currentStage: integer("currentStage").default(1).notNull(), // 1-5, 99=dibatalkan
+  currentStage: integer("currentStage").default(1).notNull(), // 1-7, 98=menunggu daftar ulang, 99=dibatalkan
   weddingDate: text("weddingDate"), // ISO datetime string
+  weddingLocation: text("weddingLocation"),
+  hideFromAnnouncement: boolean("hideFromAnnouncement").default(false).notNull(),
+  paymentStatus: varchar("paymentStatus", { length: 30 }).default("BELUM_DITAGIH").notNull(),
+  paidAt: timestamp("paidAt"),
+  paymentNote: text("paymentNote"),
+  certificatePickedUpAt: timestamp("certificatePickedUpAt"),
+  certificatePickedUpBy: text("certificatePickedUpBy"),
   // === Daftar Ulang ===
   isReregistration: boolean("is_reregistration").default(false),
   previousApplicationId: text("previous_application_id"), // nullable, ref ke app lama
@@ -140,7 +158,7 @@ export const stageHistory = pgTable("stage_history", {
   applicationId: text("applicationId")
     .notNull()
     .references(() => marriageApplications.id, { onDelete: "cascade" }),
-  stageNumber: integer("stageNumber").notNull(), // 1-5
+  stageNumber: integer("stageNumber").notNull(), // 1-7, 98=daftar ulang, 99=dibatalkan
   note: text("note"),
   changedBy: text("changedBy")
     .notNull()
@@ -159,6 +177,9 @@ export const requiredDocuments = pgTable("required_documents", {
   documentName: text("documentName").notNull(),
   isReceived: boolean("isReceived").default(false),
   receivedAt: timestamp("receivedAt"),
+  note: text("note"),
+  isOptional: boolean("isOptional").default(false).notNull(),
+  docGroup: varchar("docGroup", { length: 40 }),
 });
 
 /**

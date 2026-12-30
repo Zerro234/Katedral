@@ -11,6 +11,7 @@ import { desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import DetailClient from "./DetailClient";
+import { getStageLabel } from "@/lib/marriage-config";
 
 export default async function AdminPernikahanDetailPage({
   params,
@@ -28,10 +29,27 @@ export default async function AdminPernikahanDetailPage({
         id: marriageApplications.id,
         currentStage: marriageApplications.currentStage,
         weddingDate: marriageApplications.weddingDate,
+        weddingLocation: marriageApplications.weddingLocation,
+        hideFromAnnouncement: marriageApplications.hideFromAnnouncement,
+        paymentStatus: marriageApplications.paymentStatus,
+        paidAt: marriageApplications.paidAt,
+        paymentNote: marriageApplications.paymentNote,
+        certificatePickedUpAt: marriageApplications.certificatePickedUpAt,
+        certificatePickedUpBy: marriageApplications.certificatePickedUpBy,
         priestId: marriageApplications.priestId,
         isReregistration: marriageApplications.isReregistration,
         previousApplicationId: marriageApplications.previousApplicationId,
         regNum: coupleProfiles.registrationNumber,
+        groomParish: coupleProfiles.groomParish,
+        brideParish: coupleProfiles.brideParish,
+        groomIsKatedralParishioner: coupleProfiles.groomIsKatedralParishioner,
+        brideIsKatedralParishioner: coupleProfiles.brideIsKatedralParishioner,
+        groomMaritalStatus: coupleProfiles.groomMaritalStatus,
+        brideMaritalStatus: coupleProfiles.brideMaritalStatus,
+        groomSpecialStatus: coupleProfiles.groomSpecialStatus,
+        brideSpecialStatus: coupleProfiles.brideSpecialStatus,
+        witness1Name: coupleProfiles.witness1Name,
+        witness2Name: coupleProfiles.witness2Name,
         // Calon Suami
         groomName: coupleProfiles.groomName,
         groomBirthdate: coupleProfiles.groomBirthdate,
@@ -67,7 +85,14 @@ export default async function AdminPernikahanDetailPage({
 
     if (appRecord.length === 0) return null;
 
-    const application = appRecord[0];
+    const rawApplication = appRecord[0];
+    const application = {
+      ...rawApplication,
+      paidAt: rawApplication.paidAt ? rawApplication.paidAt.toISOString() : null,
+      certificatePickedUpAt: rawApplication.certificatePickedUpAt
+        ? rawApplication.certificatePickedUpAt.toISOString()
+        : null,
+    };
 
     const docs = await scopedDb
       .select()
@@ -108,8 +133,7 @@ export default async function AdminPernikahanDetailPage({
           .select()
           .from(stageHistory)
           .where(eq(stageHistory.applicationId, application.previousApplicationId))
-          .orderBy(desc(stageHistory.changedAt))
-          .limit(1);
+          .orderBy(desc(stageHistory.changedAt));
 
         const cancelEntry =
           cancelHistory.find((h) => h.stageNumber === 99) ?? cancelHistory[0];
@@ -159,9 +183,7 @@ export default async function AdminPernikahanDetailPage({
             </h1>
             <div className="flex items-center gap-2 flex-wrap">
               <div className="inline-flex items-center px-3 py-1 bg-[#FFF8E1] text-[#B8960C] text-xs font-bold uppercase rounded-full tracking-wider border border-[#B8960C]/20">
-                {application.currentStage === 99
-                  ? "DIBATALKAN"
-                  : `Tahap ${application.currentStage}`}
+                {getStageLabel(application.currentStage)}
               </div>
               {application.isReregistration && (
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold uppercase rounded-full tracking-wider border border-blue-200">

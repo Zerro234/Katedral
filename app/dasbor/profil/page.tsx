@@ -2,15 +2,15 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { coupleProfiles, marriageApplications, users } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { formatWeddingDateIndo } from "@/lib/wedding-utils";
 import { ProfileForm } from "./profile-form";
 import { User, Calendar, Phone, Church, Info, ArrowLeft, Briefcase, BookOpen, Home, Heart, Lock } from "lucide-react";
 import Link from "next/link";
 
 const formatDate = (d: string | null) => {
   if (!d) return "—";
-  try { return new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }); }
-  catch { return d; }
+  return formatWeddingDateIndo(d);
 };
 
 const Field = ({ label, value }: { label: string; value: string | null }) => (
@@ -38,7 +38,9 @@ export default async function ProfilPage() {
   if (!session) return null;
 
   const profileRecord = await db.select().from(coupleProfiles)
-    .where(eq(coupleProfiles.userId, session.user.id)).limit(1);
+    .where(eq(coupleProfiles.userId, session.user.id))
+    .orderBy(desc(coupleProfiles.createdAt))
+    .limit(1);
   const profile = profileRecord[0];
 
   if (!profile) {
@@ -47,7 +49,9 @@ export default async function ProfilPage() {
 
   // Fetch priest info if assigned
   const appRecord = await db.select().from(marriageApplications)
-    .where(eq(marriageApplications.coupleProfileId, profile.id)).limit(1);
+    .where(eq(marriageApplications.coupleProfileId, profile.id))
+    .orderBy(desc(marriageApplications.createdAt))
+    .limit(1);
   const application = appRecord[0];
   let priestName: string | null = null;
   
@@ -105,7 +109,11 @@ export default async function ProfilPage() {
             <FieldIcon icon={BookOpen} label="Agama" value={profile.groomReligion} />
             <FieldIcon icon={Briefcase} label="Pekerjaan" value={profile.groomOccupation} />
             <FieldIcon icon={Phone} label="No. Telepon / WhatsApp" value={profile.groomPhone} />
-            <FieldIcon icon={Church} label="Paroki Asal / Tempat Baptis" value={profile.groomBaptismChurch} />
+            <FieldIcon icon={Church} label="Tempat Baptis" value={profile.groomBaptismChurch} />
+            <Field label="Paroki Domisili" value={profile.groomParish} />
+            <Field label="Umat Katedral" value={profile.groomIsKatedralParishioner === true ? "Ya (Umat Katedral)" : profile.groomIsKatedralParishioner === false ? "Tidak (Luar Paroki / Lainnya)" : null} />
+            <Field label="Status Pernikahan" value={profile.groomMaritalStatus} />
+            {profile.groomSpecialStatus && <Field label="Status Khusus" value={profile.groomSpecialStatus} />}
             <Field label="Nama Ayah" value={profile.groomFatherName} />
             <Field label="Nama Ibu" value={profile.groomMotherName} />
           </div>
@@ -125,7 +133,11 @@ export default async function ProfilPage() {
             <FieldIcon icon={BookOpen} label="Agama" value={profile.brideReligion} />
             <FieldIcon icon={Briefcase} label="Pekerjaan" value={profile.brideOccupation} />
             <FieldIcon icon={Phone} label="No. Telepon / WhatsApp" value={profile.bridePhone} />
-            <FieldIcon icon={Church} label="Paroki Asal / Tempat Baptis" value={profile.brideBaptismChurch} />
+            <FieldIcon icon={Church} label="Tempat Baptis" value={profile.brideBaptismChurch} />
+            <Field label="Paroki Domisili" value={profile.brideParish} />
+            <Field label="Umat Katedral" value={profile.brideIsKatedralParishioner === true ? "Ya (Umat Katedral)" : profile.brideIsKatedralParishioner === false ? "Tidak (Luar Paroki / Lainnya)" : null} />
+            <Field label="Status Pernikahan" value={profile.brideMaritalStatus} />
+            {profile.brideSpecialStatus && <Field label="Status Khusus" value={profile.brideSpecialStatus} />}
             <Field label="Nama Ayah" value={profile.brideFatherName} />
             <Field label="Nama Ibu" value={profile.brideMotherName} />
           </div>
@@ -149,6 +161,8 @@ export default async function ProfilPage() {
           )}
           <Field label="Alamat Sesudah Perkawinan" value={profile.postMarriageAddress} />
           <Field label="Jenis Perayaan" value={profile.ceremonyType} />
+          <Field label="Saksi 1" value={profile.witness1Name} />
+          <Field label="Saksi 2" value={profile.witness2Name} />
           <div className="md:col-span-2 mt-2 pt-4 border-t border-[#EDE8DF]">
             <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: "#9C8B7A" }}>Pastor Pemberkat</p>
             <p className="text-[15px] font-semibold" style={{ color: priestName ? "#2C1F14" : "#9C8B7A", fontStyle: priestName ? "normal" : "italic" }}>
