@@ -28,7 +28,7 @@ export const STAGE_DESC: Record<number, string> = {
   4: "Penyelidikan Kanonik sedang dijadwalkan atau berlangsung bersama Romo.",
   5: "Pembayaran administrasi dan Pengumuman Pernikahan (3 minggu) berlangsung.",
   6: "Semua persiapan selesai. Bersiap menuju hari pemberkatan nikah.",
-  7: "Pemberkatan telah dilaksanakan. Silakan ambil Surat Kawin di Sekretariat Paroki.",
+  7: "Pemberkatan telah dilaksanakan. Silakan ambil Surat Nikah di Sekretariat Paroki.",
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {

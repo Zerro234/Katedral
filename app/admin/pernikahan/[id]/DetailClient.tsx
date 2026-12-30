@@ -840,7 +840,7 @@ export default function DetailClient({
               type="text"
               value={pickupBy}
               onChange={(e) => setPickupBy(e.target.value)}
-              placeholder="Nama pengambil Surat Kawin"
+              placeholder="Nama pengambil Surat Nikah"
               disabled={loadingPickup || isCanceled}
               className="w-full h-10 px-3 border border-[#DDD8D0] rounded-md text-sm focus:border-[#B8960C] outline-none disabled:opacity-50 bg-white"
             />

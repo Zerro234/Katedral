@@ -185,7 +185,7 @@ export async function POST(req: NextRequest) {
           "Selamat! Pengumuman dan persyaratan sudah lengkap. Silakan bersiap menuju hari Pemberkatan Nikah. Tuhan memberkati.";
       } else if (newStage === 7) {
         note =
-          "Pemberkatan nikah telah dilaksanakan. Silakan mengambil Surat Kawin di Sekretariat Paroki pada jam kerja.";
+          "Pemberkatan nikah telah dilaksanakan. Silakan mengambil Surat Nikah di Sekretariat Paroki pada jam kerja.";
       }
 
       await db.insert(stageHistory).values({
@@ -599,7 +599,7 @@ export async function POST(req: NextRequest) {
       const certificatePickedUpBy = normalizeText(body.certificatePickedUpBy);
       if (!certificatePickedUpBy) {
         return NextResponse.json(
-          { error: "Nama pengambil Surat Kawin wajib diisi." },
+          { error: "Nama pengambil Surat Nikah wajib diisi." },
           { status: 400 }
         );
       }
@@ -617,7 +617,7 @@ export async function POST(req: NextRequest) {
         id: nanoid(),
         applicationId,
         stageNumber: app.currentStage,
-        note: `Surat Kawin telah diambil oleh: ${certificatePickedUpBy}.`,
+        note: `Surat Nikah telah diambil oleh: ${certificatePickedUpBy}.`,
         changedBy: adminId,
         changedAt: now,
       });
@@ -626,7 +626,7 @@ export async function POST(req: NextRequest) {
         await db.insert(notifications).values({
           id: nanoid(),
           userId: coupleUserId,
-          message: `Surat Kawin Anda telah tercatat diambil oleh ${certificatePickedUpBy}.`,
+          message: `Surat Nikah Anda telah tercatat diambil oleh ${certificatePickedUpBy}.`,
           isRead: false,
           createdAt: now,
         });
