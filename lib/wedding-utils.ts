@@ -125,7 +125,7 @@ export function getWeddingStage(
 ): WeddingStage {
   const diffDays = getWeddingDiffDays(rawWeddingDate, todayKey);
   if (diffDays === null) return "UNKNOWN";
-  if (diffDays > 21) return "UPCOMING_HIDDEN";
+  if (diffDays > 30) return "UPCOMING_HIDDEN";
   if (diffDays >= 15) return "FIRST";
   if (diffDays >= 8) return "SECOND";
   if (diffDays >= 1) return "THIRD";
@@ -140,7 +140,7 @@ export function getRevealDateKey(
   if (!wedKey) return null;
   const wedDay = dateKeyToEpochDay(wedKey);
   if (wedDay === null) return null;
-  return epochDayToDateKey(wedDay - 21);
+  return epochDayToDateKey(wedDay - 30);
 }
 
 export function formatWeddingDateIndo(

@@ -229,7 +229,7 @@ export default function ManualAnnouncementsClient({
       );
       toast.success(
         data.item.isPublished
-          ? "Pengumuman diaktifkan untuk publik (mengikuti jadwal H-21)."
+          ? "Pengumuman diaktifkan untuk publik (mengikuti jadwal H-30)."
           : "Pengumuman disembunyikan dari publik."
       );
     } catch {
@@ -300,7 +300,7 @@ export default function ManualAnnouncementsClient({
       return (
         <div className="space-y-1">
           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F5F0E8] text-[#6B5744] border border-[#E8E0D0]">
-            Menunggu H-21
+            Menunggu H-30
           </span>
           {revealKey && (
             <p className="text-[11px] text-[#9C8B7A]">
@@ -392,7 +392,7 @@ export default function ManualAnnouncementsClient({
         <Megaphone size={16} className="text-[#B8960C] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           Data manual tampil berdampingan dengan pasangan Tahap 5 otomatis di
-          Beranda mulai <strong>H-21</strong> (3 minggu sebelum pemberkatan).
+          Beranda mulai <strong>H-30</strong> (16 hari Pertama, 7 hari Kedua, dan 7 hari Ketiga).
           Jika pasangan yang sama nanti dikonfirmasi Tahap 5 lewat sistem, data
           otomatis diprioritaskan agar tidak tampil ganda.
         </p>
@@ -741,7 +741,7 @@ export default function ManualAnnouncementsClient({
                 />
                 <span className="text-xs text-[#6B5744] leading-relaxed">
                   <strong className="text-[#2C1F14] block">
-                    Tampilkan ke publik (otomatis mulai H-21)
+                    Tampilkan ke publik (otomatis mulai H-30)
                   </strong>
                   Hapus centang jika ingin menyimpan sebagai draf atau
                   menurunkan sementara pengumuman.
@@ -752,7 +752,7 @@ export default function ManualAnnouncementsClient({
                 <div className="px-3.5 py-2.5 rounded-lg bg-[#F5F0E8] border border-[#E8E0D0] text-xs text-[#3D2B1F]">
                   {formStage === "UPCOMING_HIDDEN" && formRevealKey && (
                     <>
-                      Pratinjau status: <strong>Menunggu H-21</strong> — akan
+                      Pratinjau status: <strong>Menunggu H-30</strong> — akan
                       otomatis tampil di Beranda mulai{" "}
                       <strong>{formatWeddingDateIndo(formRevealKey)}</strong>.
                     </>
