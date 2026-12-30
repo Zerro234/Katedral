@@ -506,19 +506,50 @@ export default async function LandingPage() {
       </section>
 
       {/* ═══════════════════ PENGUMUMAN PERKAWINAN ═══════════════════ */}
-      <section className="py-16 md:py-24 px-4 sm:px-6 lg:px-8 bg-white">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 md:gap-16 items-stretch">
-          {/* Image Column */}
-          <ScrollReveal direction="right" duration={1000} className="w-full order-2 lg:order-1 sticky top-24 h-fit">
-            <div className="relative h-[400px] md:h-[500px] lg:h-[700px] w-full rounded-2xl overflow-hidden shadow-elegant group">
-              <img
-                alt="Pernikahan di Katedral"
-                className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBR-_8bRb1Mt5tUrKEwh_3FL4PHLE7F_0e6zhDyYHxJyprN4Wz2jCXMt7O0baiJ3FPKXwZnUMLCGzF-ovWz9rcNFTX_vTtM9CeQtBMEg09IWSy-neg5Z9dZSSosjQ4jZwWT8SCvjTxzs33RQQm-Eh6UHoOMnIPEuAPeI1QPm222PbrchMIlEVQ2RsIlda3oVU5yP5j0WEfmetrtE8RPlVYaRjsKNBc_HQzM6kncfHqRqwI7FNV33bAlVcM8ASVrYbEh68Zj-QXJJjQ"
-                loading="lazy"
+      <section className="pt-16 md:pt-24 pb-20 md:pb-32 px-4 sm:px-6 lg:px-8 bg-white">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 md:gap-16 items-start">
+          {/* Gospel Quote Card */}
+          <ScrollReveal
+            direction="right"
+            duration={1000}
+            className="w-full order-2 lg:order-1 lg:sticky lg:top-28 h-fit"
+          >
+            <figure className="relative rounded-2xl overflow-hidden bg-[#2C1F14] border border-[#B8960C]/25 shadow-elegant p-8 sm:p-10 md:p-12 lg:p-14">
+              <div
+                className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(184,150,12,0.16) 0%, transparent 70%)",
+                }}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#2C1F14]/60 via-transparent to-transparent" />
-            </div>
+              <div className="relative z-10 flex flex-col">
+                <div className="flex items-center gap-3 mb-7">
+                  <span className="h-px w-8 bg-[#B8960C]" />
+                  <span className="font-sans text-[11px] uppercase tracking-[0.28em] font-semibold text-[#E2C25E]">
+                    Sabda Injil
+                  </span>
+                </div>
+
+                <blockquote
+                  className="text-2xl sm:text-3xl md:text-[34px] italic leading-[1.45] font-medium text-[#FAF7F2]"
+                  style={{ fontFamily: "var(--font-cormorant)" }}
+                >
+                  &ldquo;Demikianlah mereka bukan lagi dua, melainkan satu.
+                  Karena itu, apa yang telah dipersatukan Allah, tidak boleh
+                  diceraikan manusia.&rdquo;
+                </blockquote>
+
+                <figcaption className="mt-8 pt-6 border-t border-[#B8960C]/25 flex flex-col gap-1.5">
+                  <span className="font-sans text-xs uppercase tracking-[0.22em] font-semibold text-[#E2C25E]">
+                    Injil Matius 19:6
+                  </span>
+                  <span className="font-sans text-xs font-light text-[#FAF7F2]/60">
+                    Sakramen Perkawinan Katolik &bull; Katedral Santo Yosef
+                    Pontianak
+                  </span>
+                </figcaption>
+              </div>
+            </figure>
           </ScrollReveal>
           
           {/* Text Column */}

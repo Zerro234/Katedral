@@ -12,6 +12,8 @@ import {
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { invalidateHomeCache } from "@/lib/home-data";
 import {
   sendStageAdvanceEmail,
   sendCancellationEmail,
@@ -27,6 +29,16 @@ const STAGE_NAMES = [
   "Kanonik",
   "Selesai (Menunggu Pemberkatan)"
 ];
+
+function syncHomeCache() {
+  try {
+    invalidateHomeCache();
+    revalidatePath("/");
+    revalidatePath("/admin/pernikahan");
+  } catch (err) {
+    console.error("syncHomeCache warning:", err);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -145,6 +157,8 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      if (newStage === 5) syncHomeCache();
+
       return NextResponse.json({ success: true, newStage });
     }
 
@@ -194,6 +208,8 @@ export async function POST(req: NextRequest) {
           reason: note,
         }).catch(console.error);
       }
+
+      if (currentStage === 5) syncHomeCache();
 
       return NextResponse.json({ success: true, newStage });
     }
@@ -286,6 +302,8 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      if (app.currentStage === 5) syncHomeCache();
+
       return NextResponse.json({ success: true, newAppId });
     }
 
@@ -328,6 +346,8 @@ export async function POST(req: NextRequest) {
         }).catch(console.error);
       }
 
+      if (app.currentStage === 5) syncHomeCache();
+
       return NextResponse.json({ success: true });
     }
 
@@ -361,6 +381,8 @@ export async function POST(req: NextRequest) {
           weddingDate,
         }).catch(console.error);
       }
+
+      if (app.currentStage === 5) syncHomeCache();
 
       return NextResponse.json({ success: true });
     }

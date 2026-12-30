@@ -27,7 +27,7 @@ export default async function AdminKontenPage(props: Props) {
   if (!session || session.user.role !== "ADMIN") return null;
 
   // Single lightweight query (no body/imageUrl) for both table rows and stats
-  const allForStats = await withScopedDb((scopedDb) =>
+  const rawForStats = await withScopedDb((scopedDb) =>
     scopedDb
       .select({
         id: contents.id,
@@ -40,6 +40,10 @@ export default async function AdminKontenPage(props: Props) {
       })
       .from(contents)
       .orderBy(sortDate === "asc" ? asc(contents.createdAt) : desc(contents.createdAt))
+  );
+
+  const allForStats = rawForStats.filter(
+    (item) => item.type !== "WEDDING_ANNOUNCEMENT"
   );
 
   const allContents =
