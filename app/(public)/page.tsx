@@ -143,7 +143,7 @@ export default async function LandingPage() {
     <div className="flex flex-col bg-transparent">
 
       {/* ═══════════════════ HERO SECTION ═══════════════════ */}
-      <section className="relative min-h-[100svh] lg:min-h-[92vh] w-full flex items-end lg:items-center overflow-hidden -mt-[72px] bg-[#1A110B]">
+      <section className="relative min-h-[100svh] w-full flex items-end lg:items-center overflow-hidden -mt-[72px] bg-[#1A110B]">
         <div className="absolute inset-0">
           <picture>
             <source
@@ -164,7 +164,7 @@ export default async function LandingPage() {
             <img
               src="/bg-katedral.jpg"
               alt="Eksterior Katedral Santo Yosef Pontianak"
-              className="w-full h-full object-cover object-[72%_20%] lg:object-[62%_20%] brightness-[0.94] contrast-[1.06] saturate-[1.08]"
+              className="w-full h-full object-cover object-[72%_0%] lg:object-[62%_0%] brightness-[0.95] contrast-[1.06] saturate-[1.08]"
               fetchPriority="high"
               decoding="async"
             />
@@ -193,7 +193,7 @@ export default async function LandingPage() {
             className="hidden lg:block absolute inset-0"
             style={{
               background:
-                "linear-gradient(180deg, rgba(26,17,11,0.68) 0%, rgba(26,17,11,0.08) 22%, rgba(26,17,11,0) 68%, rgba(26,17,11,0.42) 100%)",
+                "linear-gradient(180deg, rgba(26,17,11,0.48) 0%, rgba(26,17,11,0.04) 15%, rgba(26,17,11,0) 68%, rgba(26,17,11,0.42) 100%)",
             }}
           />
         </div>
