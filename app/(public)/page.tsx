@@ -143,7 +143,7 @@ export default async function LandingPage() {
     <div className="flex flex-col bg-transparent">
 
       {/* ═══════════════════ HERO SECTION ═══════════════════ */}
-      <section className="relative min-h-[100vh] w-full flex items-center justify-center overflow-hidden -mt-[72px]">
+      <section className="relative min-h-[100svh] lg:min-h-[92vh] w-full flex items-end lg:items-center overflow-hidden -mt-[72px] bg-[#1A110B]">
         <div className="absolute inset-0">
           <picture>
             <source
@@ -164,54 +164,103 @@ export default async function LandingPage() {
             <img
               src="/bg-katedral.jpg"
               alt="Eksterior Katedral Santo Yosef Pontianak"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover object-[72%_20%] lg:object-[62%_20%] brightness-[0.94] contrast-[1.06] saturate-[1.08]"
               fetchPriority="high"
               decoding="async"
             />
           </picture>
-          {/* Elegant gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-b from-[#2C1F14]/70 via-[#2C1F14]/50 to-[#FAF7F2]" />
-        </div>
-        
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 text-center flex flex-col items-center mt-20 pb-20 md:pb-32">
-          <ScrollReveal direction="up" delay={100} duration={1000}>
-            <span className="font-sans text-xs md:text-sm tracking-[0.3em] text-white mb-6 uppercase font-bold inline-block border-b border-white/50 pb-2">
-              Keuskupan Agung Pontianak
-            </span>
-          </ScrollReveal>
-          
-          <ScrollReveal direction="up" delay={300} duration={1200}>
-            <h1
-              className="text-4xl sm:text-5xl md:text-6xl lg:text-8xl leading-[1.1] text-white mb-6 md:mb-8 font-bold drop-shadow-lg"
-              style={{ fontFamily: "var(--font-cormorant)" }}
-            >
-              Selamat Datang di<br className="hidden md:block" /> Katedral Santo Yosef<br className="hidden md:block" /> Pontianak
-            </h1>
-          </ScrollReveal>
 
-          <ScrollReveal direction="up" delay={500} duration={1000}>
-            <p className="font-light text-base sm:text-lg md:text-xl text-white/90 max-w-4xl mb-10 md:mb-12 leading-relaxed drop-shadow">
-              Dibangun pada tahun 1909, Katedral ini menjadi pusat kedudukan Uskup Keuskupan Agung Pontianak. Memadukan arsitektur bergaya Romawi, Timur Tengah, dengan sentuhan ornamen khas Dayak dan Tionghoa sebagai simbol keagungan iman dan inkulturasi budaya.
-            </p>
-          </ScrollReveal>
+          {/* Scrim vertikal untuk mobile & tablet agar teks bawah tetap tajam */}
+          <div
+            className="lg:hidden absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(26,17,11,0.62) 0%, rgba(26,17,11,0.28) 38%, rgba(26,17,11,0.82) 72%, rgba(26,17,11,0.95) 100%)",
+            }}
+          />
 
-          <ScrollReveal direction="up" delay={700} duration={1000}>
-            <div className="flex flex-col sm:flex-row gap-4 md:gap-6 w-full sm:w-auto px-4 sm:px-0">
-              <Link prefetch={false}
-                href="/jadwal-misa"
-                className="group relative w-full sm:w-auto inline-flex items-center justify-center bg-[#B8960C] text-white px-8 md:px-10 py-3.5 md:py-4 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#9A7A00] transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
-              >
-                Lihat Jadwal Misa
-              </Link>
-              <Link prefetch={false}
-                href="/sakramen-perkawinan"
-                className="group w-full sm:w-auto inline-flex items-center justify-center bg-white/15 backdrop-blur-md border border-white/80 text-white px-8 md:px-10 py-3.5 md:py-4 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-white hover:text-[#3D2B1F] transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
-              >
-                Sakramen Perkawinan
-              </Link>
-            </div>
-          </ScrollReveal>
+          {/* Scrim horizontal desktop (Opsi B): pekat di kiri, bening di kubah kanan */}
+          <div
+            className="hidden lg:block absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(26,17,11,0.92) 0%, rgba(26,17,11,0.78) 32%, rgba(26,17,11,0.42) 55%, rgba(26,17,11,0.08) 80%, rgba(26,17,11,0.18) 100%)",
+            }}
+          />
+
+          {/* Vignette tipis atas & bawah desktop untuk kontras navbar & batas section */}
+          <div
+            className="hidden lg:block absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(26,17,11,0.68) 0%, rgba(26,17,11,0.08) 22%, rgba(26,17,11,0) 68%, rgba(26,17,11,0.42) 100%)",
+            }}
+          />
         </div>
+
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-28 pb-14 sm:pb-16 lg:pt-24 lg:pb-16">
+          <div className="max-w-[580px] text-left">
+            <ScrollReveal direction="up" delay={100} duration={800}>
+              <div className="flex items-center gap-3 mb-5">
+                <span className="h-px w-8 bg-[#E2C25E]" />
+                <span className="font-sans text-[11px] sm:text-xs tracking-[0.28em] text-[#E2C25E] uppercase font-semibold">
+                  Keuskupan Agung Pontianak
+                </span>
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal direction="up" delay={250} duration={900}>
+              <h1
+                className="text-[#FAF7F2] mb-5 md:mb-6 drop-shadow-[0_2px_18px_rgba(0,0,0,0.35)]"
+                style={{ fontFamily: "var(--font-cormorant)" }}
+              >
+                <span className="block text-xl sm:text-2xl lg:text-[26px] font-medium italic text-[#FAF7F2]/85 mb-1 tracking-wide">
+                  Selamat Datang di
+                </span>
+                <span className="block text-[42px] sm:text-[56px] lg:text-[68px] font-bold leading-[1.03] tracking-[-0.01em]">
+                  Katedral Santo Yosef
+                </span>
+                <span className="block text-[42px] sm:text-[56px] lg:text-[68px] font-bold leading-[1.03] tracking-[-0.01em]">
+                  Pontianak
+                </span>
+              </h1>
+            </ScrollReveal>
+
+            <ScrollReveal direction="up" delay={400} duration={900}>
+              <p className="font-normal text-[15px] sm:text-base lg:text-[17px] text-[#FAF7F2]/90 max-w-[500px] mb-8 md:mb-9 leading-[1.7] drop-shadow-[0_1px_10px_rgba(0,0,0,0.3)]">
+                Berdiri sejak 1909 sebagai pusat kedudukan Uskup Keuskupan Agung Pontianak, memadukan arsitektur Romawi dan Timur Tengah dengan sentuhan ornamen Dayak serta Tionghoa.
+              </p>
+            </ScrollReveal>
+
+            <ScrollReveal direction="up" delay={550} duration={800}>
+              <div className="flex flex-col sm:flex-row gap-3.5 sm:gap-4 w-full sm:w-auto">
+                <Link prefetch={false}
+                  href="/jadwal-misa"
+                  className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#D4AF37] text-[#1A110B] px-7 sm:px-8 py-3.5 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#E2C25E] transition-all duration-300 shadow-[0_10px_28px_rgba(0,0,0,0.3)] hover:-translate-y-0.5"
+                >
+                  Lihat Jadwal Misa
+                  <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
+                <Link prefetch={false}
+                  href="/sakramen-perkawinan"
+                  className="group w-full sm:w-auto inline-flex items-center justify-center bg-[#1A110B]/45 backdrop-blur-md border border-[#E2C25E]/65 text-[#FAF7F2] px-7 sm:px-8 py-3.5 rounded-sm font-sans text-sm tracking-wide font-semibold hover:bg-[#FAF7F2] hover:text-[#2C1F14] hover:border-[#FAF7F2] transition-all duration-300 shadow-[0_8px_24px_rgba(0,0,0,0.2)] hover:-translate-y-0.5"
+                >
+                  Sakramen Perkawinan
+                </Link>
+              </div>
+            </ScrollReveal>
+          </div>
+        </div>
+
+        {/* Garis aksen emas tipis sebagai pemisah tegas ke Berita Terbaru */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] z-20"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(138,109,7,0.9) 0%, rgba(226,194,94,0.85) 35%, rgba(184,150,12,0.35) 100%)",
+          }}
+        />
       </section>
 
       {/* ═══════════════════ BERITA TERBARU (Pindahan dari Bawah) ═══════════════════ */}
