@@ -11,7 +11,7 @@ export const STAGE_NAMES = [
   "Kanonik",
   "Pengumuman Pernikahan",
   "Pemberkatan",
-  "Pengambilan Surat Kawin",
+  "Pengambilan Surat Nikah",
 ] as const;
 
 export const MAX_STAGE = STAGE_NAMES.length; // 7

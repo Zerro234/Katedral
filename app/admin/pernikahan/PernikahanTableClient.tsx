@@ -54,7 +54,7 @@ const FILTER_OPTIONS = [
   { label: "Tahap 4 – Kanonik", val: "4" },
   { label: "Tahap 5 – Pengumuman Pernikahan", val: "5" },
   { label: "Tahap 6 – Pemberkatan", val: "6" },
-  { label: "Tahap 7 – Pengambilan Surat Kawin", val: "7" },
+  { label: "Tahap 7 – Pengambilan Surat Nikah", val: "7" },
   { label: "Menunggu Daftar Ulang", val: "98" },
   { label: "Dibatalkan", val: "99" },
   { label: "🔄 Daftar Ulang", val: "reregistration" },

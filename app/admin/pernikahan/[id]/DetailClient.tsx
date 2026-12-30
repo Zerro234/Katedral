@@ -378,10 +378,10 @@ export default function DetailClient({
       if (clear) setPickupBy("");
       router.refresh();
       toast.success(
-        clear ? "Catatan pengambilan Surat Kawin dibatalkan." : "Pengambilan Surat Kawin tercatat."
+        clear ? "Catatan pengambilan Surat Nikah dibatalkan." : "Pengambilan Surat Nikah tercatat."
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan data Surat Kawin.");
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan data Surat Nikah.");
     } finally {
       setLoadingPickup(false);
     }
@@ -816,10 +816,10 @@ export default function DetailClient({
           </div>
         </div>
 
-        {/* Pengambilan Surat Kawin */}
+        {/* Pengambilan Surat Nikah */}
         <div className="bg-white rounded-xl border border-[#DDD8D0] shadow-sm overflow-hidden p-6">
           <h3 className="text-xs font-bold text-[#6B6560] uppercase tracking-wider mb-3 flex items-center gap-2">
-            <Award size={14} /> Pengambilan Surat Kawin
+            <Award size={14} /> Pengambilan Surat Nikah
           </h3>
           {application.certificatePickedUpAt && (
             <div className="mb-3 px-3 py-2 bg-[#EAF4ED] rounded-md border border-[#A8D5B4] text-xs text-[#2E6B41]">

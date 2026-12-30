@@ -584,7 +584,7 @@ export async function POST(req: NextRequest) {
           id: nanoid(),
           applicationId,
           stageNumber: app.currentStage,
-          note: "Catatan pengambilan Surat Kawin dibatalkan oleh admin.",
+          note: "Catatan pengambilan Surat Nikah dibatalkan oleh admin.",
           changedBy: adminId,
           changedAt: now,
         });
