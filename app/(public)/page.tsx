@@ -654,7 +654,7 @@ export default async function LandingPage() {
             <p className="text-[#6B6560] text-base md:text-lg font-light leading-relaxed mb-4">
               Pemberitahuan kepada umat mengenai rencana sakramen perkawinan dari calon mempelai. 
             </p>
-            <Link prefetch={false} href="/kontak" className="italic text-[#B8960C] hover:text-[#9A7A00] hover:underline mb-8 text-base flex-shrink-0 transition-colors inline-block" style={{ fontFamily: "var(--font-cormorant)" }}>
+            <Link prefetch={false} href="/kontak" className="italic text-[#8A6D07] hover:text-[#6E5605] hover:underline mb-8 text-[17px] flex-shrink-0 transition-colors inline-block" style={{ fontFamily: "var(--font-cormorant)" }}>
               * Jika umat mengetahui adanya halangan perkawinan ini, wajib memberitahu pastor paroki (Lapor Halangan).
             </Link>
             
@@ -663,7 +663,7 @@ export default async function LandingPage() {
             </div>
             
             <div className="mt-10 flex-shrink-0">
-              <Link prefetch={false} href="/daftar" className="inline-flex items-center text-[#B8960C] font-bold tracking-wider uppercase text-sm hover:underline gap-2">
+              <Link prefetch={false} href="/daftar" className="inline-flex items-center text-[#8A6D07] hover:text-[#6E5605] font-bold tracking-[0.08em] uppercase text-[13px] hover:underline gap-2 transition-colors">
                 Informasi Pendaftaran Perkawinan <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>

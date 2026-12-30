@@ -248,7 +248,7 @@ export function WeddingAnnouncementsClient({
     return (
       <li
         key={item.itemKey}
-        className="border-b border-[#EDE8DF] pb-5 last:border-0 last:pb-0 relative group"
+        className="border-b border-[#EDE8DF] pb-6 last:border-0 last:pb-0 relative group"
       >
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -260,30 +260,51 @@ export function WeddingAnnouncementsClient({
               </span>
             )}
             <h3
-              className="text-xl md:text-2xl text-[#3D2B1F] font-bold leading-snug"
+              className="text-[26px] sm:text-[32px] text-[#2C1F14] font-bold leading-[1.15] lining-nums tracking-[0.005em]"
               style={{ fontFamily: "var(--font-cormorant)" }}
             >
               {item.groomName || "N/A"} &amp; {item.brideName || "N/A"}
             </h3>
 
             {parishInfo && (
-              <div className="flex items-start gap-2 mt-1.5 text-[13px] text-[#6B5744] leading-snug">
-                <Church className="h-3.5 w-3.5 text-[#B8960C] shrink-0 mt-0.5" />
-                {parishInfo.mode === "same" && <span>{parishInfo.text}</span>}
+              <div className="flex items-start gap-2.5 mt-2 text-[15px] sm:text-[16.5px] leading-snug">
+                <Church className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px] text-[#B8960C] shrink-0 mt-[3px]" />
+                {parishInfo.mode === "same" && (
+                  <span className="font-medium text-[#3D2B1F]">
+                    {parishInfo.text}
+                  </span>
+                )}
                 {parishInfo.mode === "both" && (
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-0.5 sm:gap-x-2">
-                    <span>Pria: {parishInfo.groom}</span>
-                    <span className="hidden sm:inline text-[#C8BEB0]">
-                      &bull;
+                  <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+                    <span className="font-semibold text-[#8A6D07]">Pria:</span>
+                    <span className="font-medium text-[#3D2B1F]">
+                      {parishInfo.groom}
                     </span>
-                    <span>Wanita: {parishInfo.bride}</span>
+                    <span className="font-semibold text-[#8A6D07]">
+                      Wanita:
+                    </span>
+                    <span className="font-medium text-[#3D2B1F]">
+                      {parishInfo.bride}
+                    </span>
                   </div>
                 )}
                 {parishInfo.mode === "groom" && (
-                  <span>Pria: {parishInfo.groom}</span>
+                  <div className="flex flex-wrap gap-x-1.5">
+                    <span className="font-semibold text-[#8A6D07]">Pria:</span>
+                    <span className="font-medium text-[#3D2B1F]">
+                      {parishInfo.groom}
+                    </span>
+                  </div>
                 )}
                 {parishInfo.mode === "bride" && (
-                  <span>Wanita: {parishInfo.bride}</span>
+                  <div className="flex flex-wrap gap-x-1.5">
+                    <span className="font-semibold text-[#8A6D07]">
+                      Wanita:
+                    </span>
+                    <span className="font-medium text-[#3D2B1F]">
+                      {parishInfo.bride}
+                    </span>
+                  </div>
                 )}
               </div>
             )}
@@ -291,7 +312,7 @@ export function WeddingAnnouncementsClient({
           <button
             type="button"
             onClick={() => handleShare(item)}
-            className="text-[#9C8B7A] hover:text-[#B8960C] transition-colors p-1.5 rounded-full hover:bg-[#FAF7F2] shrink-0 cursor-pointer"
+            className="text-[#9C8B7A] hover:text-[#8A6D07] transition-colors p-1.5 mt-1 rounded-full hover:bg-[#FAF7F2] shrink-0 cursor-pointer"
             title="Bagikan Pengumuman"
             aria-label="Bagikan Pengumuman"
           >
@@ -299,17 +320,17 @@ export function WeddingAnnouncementsClient({
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 sm:gap-x-6 sm:gap-y-2 text-sm text-[#6B6560] mt-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-x-5 sm:gap-y-1.5 text-[13px] sm:text-[13.5px] text-[#6B5744] mt-3.5">
           <div className="flex items-center">
-            <CalendarDays className="h-4 w-4 mr-2 text-[#B8960C] shrink-0" />
+            <CalendarDays className="h-3.5 w-3.5 mr-1.5 text-[#B8960C] shrink-0" />
             <span>{dateStr}</span>
           </div>
           <div className="flex items-center">
-            <Clock className="h-4 w-4 mr-2 text-[#B8960C] shrink-0" />
+            <Clock className="h-3.5 w-3.5 mr-1.5 text-[#B8960C] shrink-0" />
             <span>{timeStr}</span>
           </div>
           <div className="flex items-start">
-            <MapPin className="h-4 w-4 mr-2 text-[#B8960C] shrink-0 mt-0.5" />
+            <MapPin className="h-3.5 w-3.5 mr-1.5 text-[#B8960C] shrink-0 mt-0.5" />
             <span>{locStr}</span>
           </div>
         </div>
@@ -339,7 +360,7 @@ export function WeddingAnnouncementsClient({
         {visibleItems.length > 0 ? (
           <>
             <div
-              className="overflow-y-auto pr-1 pb-2 max-h-[620px]"
+              className="overflow-y-auto pr-1 pb-2 max-h-[680px]"
               style={{
                 scrollbarWidth: "thin",
                 scrollbarColor: "#B8960C transparent",
@@ -363,14 +384,14 @@ export function WeddingAnnouncementsClient({
                           />
                         </div>
                       </div>
-                      <ul className="space-y-5">
+                      <ul className="space-y-6">
                         {group.items.map((item) => renderCard(item, false))}
                       </ul>
                     </div>
                   ))}
                 </div>
               ) : (
-                <ul className="space-y-5">
+                <ul className="space-y-6">
                   {visibleItems.map((item) => renderCard(item, true))}
                 </ul>
               )}
@@ -381,7 +402,7 @@ export function WeddingAnnouncementsClient({
                 <button
                   type="button"
                   onClick={handleLoadMore}
-                  className="flex items-center gap-2 text-sm font-semibold text-[#B8960C] hover:text-[#9A7A00] transition-colors cursor-pointer"
+                  className="flex items-center gap-2 text-sm font-semibold text-[#8A6D07] hover:text-[#6E5605] transition-colors cursor-pointer"
                 >
                   Tampilkan Lebih Banyak <ChevronDown className="h-4 w-4" />
                 </button>
