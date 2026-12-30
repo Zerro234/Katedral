@@ -9,7 +9,7 @@ export default function SakramenPerkawinanPage() {
     { title: "Administrasi & Pembayaran", desc: "Penyelesaian biaya administrasi dan penentuan tanggal penyelidikan kanonik." },
     { title: "Penyelidikan Kanonik", desc: "Wawancara khusus antara calon mempelai dengan Pastor Paroki." },
     { title: "Penyerahan Dokumen", desc: "Melengkapi seluruh berkas administratif (Surat Baptis terbaru, KTP, dll)." },
-    { title: "Pengumuman Perkawinan", desc: "Diumumkan di Gereja selama 3 minggu berturut-turut untuk meminta dukungan doa umat." },
+    { title: "Pengumuman Perkawinan", desc: "Diumumkan di Gereja selama 3 minggu berturut-turut untuk memastikan tidak ada halangan dalam pernikahan, jika ada halangan dapat melapor ke Pastor Paroki." },
     { title: "Gladi Bersih", desc: "Latihan teknis upacara pemberkatan bersama saksi dan petugas liturgi." },
     { title: "Pemberkatan", desc: "Hari bahagia peneguhan janji suci dan serah terima dokumen resmi gereja.", primary: true },
   ];
