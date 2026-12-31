@@ -43,7 +43,7 @@ export default async function AdminKontenPage(props: Props) {
   );
 
   const allForStats = rawForStats.filter(
-    (item) => item.type !== "WEDDING_ANNOUNCEMENT"
+    (item) => item.type !== "WEDDING_ANNOUNCEMENT" && item.type !== "BULLETIN"
   );
 
   const allContents =

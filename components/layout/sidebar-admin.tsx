@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   FileText,
   BookOpen,
+  Newspaper,
   Plus,
   Settings,
   LogOut,
@@ -41,6 +42,7 @@ export function SidebarAdmin({
     { icon: LayoutDashboard, label: "Ringkasan",       href: "/admin/ringkasan" },
     { icon: FileText,        label: "Data Pernikahan", href: "/admin/pernikahan" },
     { icon: BookOpen,        label: "Kelola Konten",   href: "/admin/konten" },
+    { icon: Newspaper,       label: "Buletin Katedral", href: "/admin/warta" },
   ];
 
   return (

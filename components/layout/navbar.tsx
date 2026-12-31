@@ -31,6 +31,7 @@ export function Navbar() {
   const navLinks = [
     { name: "Beranda",              href: "/" },
     { name: "Berita",               href: "/berita" },
+    { name: "Warta",                href: "/warta" },
     { name: "Jadwal Misa",          href: "/jadwal-misa" },
     { name: "Galeri",               href: "/galeri" },
     { name: "Sakramen Perkawinan",  href: "/sakramen-perkawinan" },
@@ -92,13 +93,13 @@ export function Navbar() {
           {/* ── Desktop Nav ── */}
           <div className="hidden md:flex items-center gap-1">
             {navLinks.map((link) => {
-              const isActive = pathname === link.href;
+              const isActive = link.href === "/" ? pathname === "/" : pathname === link.href || pathname.startsWith(`${link.href}/`);
               return (
                 <Link prefetch={false}
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    "relative px-3 py-2 text-[13px] font-medium tracking-wide rounded-md transition-all duration-200 group",
+                    "relative px-2.5 lg:px-3 py-2 text-[13px] font-medium tracking-wide rounded-md transition-all duration-200 whitespace-nowrap group",
                     isTransparent
                       ? "text-white/85 hover:text-white hover:bg-white/10"
                       : isActive
@@ -171,7 +172,7 @@ export function Navbar() {
       >
         <div className="px-4 py-4 flex flex-col gap-1">
           {navLinks.map((link) => {
-            const isActive = pathname === link.href;
+            const isActive = link.href === "/" ? pathname === "/" : pathname === link.href || pathname.startsWith(`${link.href}/`);
             return (
               <Link prefetch={false}
                 key={link.href}
