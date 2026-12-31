@@ -16,20 +16,63 @@ import {
   Loader2,
   BookOpen,
   AlertTriangle,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   WARTA_MAX_FILE_BYTES,
-  WARTA_WARN_FILE_BYTES,
+  WARTA_MAX_PAGES,
+  WARTA_WARN_WEBP_BYTES,
+  WARTA_WATERMARK_TEXT,
   formatFileSize,
   formatWartaDateIndo,
   getTodayKeyPontianak,
   type WartaItem,
 } from "@/lib/warta-utils";
 
+const PDF_WORKER_URL = "/pdf.worker.min.mjs";
+const SIGN_BATCH_SIZE = 10;
+const UPLOAD_CONCURRENCY = 3;
+
 interface WartaAdminClientProps {
   initialItems: WartaItem[];
 }
+
+interface MinimalPdfViewport {
+  width: number;
+  height: number;
+}
+
+interface MinimalPdfPage {
+  getViewport(params: { scale: number }): MinimalPdfViewport;
+  render(params: {
+    canvasContext: CanvasRenderingContext2D;
+    canvas: HTMLCanvasElement;
+    viewport: MinimalPdfViewport;
+  }): { promise: Promise<void> };
+  cleanup?(): void;
+}
+
+interface MinimalPdfDoc {
+  numPages: number;
+  getPage(num: number): Promise<MinimalPdfPage>;
+  destroy?(): void;
+}
+
+interface SignedUploadItem {
+  pageNum: number;
+  path: string;
+  signedUrl: string;
+  publicUrl: string;
+  contentType: string;
+}
+
+type ProgressState = {
+  current: number;
+  total: number;
+  stage: "prepare" | "convert" | "upload";
+} | null;
 
 type FormState = {
   id: string | null;
@@ -37,11 +80,15 @@ type FormState = {
   editionNumber: string;
   publishedDate: string;
   summary: string;
-  pageCount: string;
-  pdfUrl: string;
-  pdfPath: string;
+  pages: string[];
+  pagePaths: string[];
+  folderPath: string | null;
+  aspectRatio: number;
+  originalPdfSize: number | null;
+  watermarkApplied: boolean;
   fileSize: number | null;
   fileName: string;
+  isLegacyPdf: boolean;
   isPublished: boolean;
 };
 
@@ -51,23 +98,77 @@ const createEmptyForm = (): FormState => ({
   editionNumber: "",
   publishedDate: getTodayKeyPontianak(),
   summary: "",
-  pageCount: "",
-  pdfUrl: "",
-  pdfPath: "",
+  pages: [],
+  pagePaths: [],
+  folderPath: null,
+  aspectRatio: 0.707,
+  originalPdfSize: null,
+  watermarkApplied: false,
   fileSize: null,
   fileName: "",
+  isLegacyPdf: false,
   isPublished: true,
 });
+
+function detectWebpSupport(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 1;
+    c.height = 1;
+    return c.toDataURL("image/webp").startsWith("data:image/webp");
+  } catch {
+    return false;
+  }
+}
+
+function drawSubtleWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  text: string
+) {
+  const clean = text.trim();
+  if (!clean) return;
+  ctx.save();
+  const fontSize = Math.max(18, Math.round(width * 0.032));
+  ctx.font = `600 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.rotate((-30 * Math.PI) / 180);
+
+  const measured = ctx.measureText(clean).width;
+  const stepX = Math.max(measured * 1.55, Math.round(width * 0.62));
+  const stepY = Math.max(fontSize * 8.5, Math.round(height * 0.24));
+  const diag = Math.hypot(width, height);
+
+  ctx.fillStyle = "rgba(44, 31, 20, 0.085)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = Math.max(1, Math.round(fontSize * 0.035));
+
+  let rowIndex = 0;
+  for (let y = -diag; y <= diag; y += stepY) {
+    const offsetX = rowIndex % 2 === 0 ? 0 : stepX / 2;
+    for (let x = -diag; x <= diag; x += stepX) {
+      ctx.strokeText(clean, x + offsetX, y);
+      ctx.fillText(clean, x + offsetX, y);
+    }
+    rowIndex++;
+  }
+  ctx.restore();
+}
 
 export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
   const [items, setItems] = useState<WartaItem[]>(initialItems);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(createEmptyForm);
-  const [uploading, setUploading] = useState(false);
+  const [useWatermark, setUseWatermark] = useState(true);
+  const [processing, setProcessing] = useState(false);
+  const [progress, setProgress] = useState<ProgressState>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const tempFolderRef = useRef<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -83,23 +184,52 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
     );
   }, [items, search]);
 
+  const cleanupTempFolder = async () => {
+    const folder = tempFolderRef.current;
+    tempFolderRef.current = null;
+    if (!folder) return;
+    await fetch(
+      `/api/admin/warta/upload?folderPath=${encodeURIComponent(folder)}`,
+      { method: "DELETE" }
+    ).catch(() => null);
+  };
+
+  const closeModal = () => {
+    if (saving || processing) return;
+    setModalOpen(false);
+    void cleanupTempFolder();
+  };
+
   const openCreate = () => {
+    tempFolderRef.current = null;
+    setUseWatermark(true);
+    setProgress(null);
     setForm(createEmptyForm());
     setModalOpen(true);
   };
 
   const openEdit = (item: WartaItem) => {
+    tempFolderRef.current = null;
+    setUseWatermark(item.isLegacyPdf ? true : item.watermarkApplied);
+    setProgress(null);
     setForm({
       id: item.id,
       title: item.title,
       editionNumber: item.editionNumber ?? "",
       publishedDate: item.publishedDate,
       summary: item.summary ?? "",
-      pageCount: item.pageCount ? String(item.pageCount) : "",
-      pdfUrl: item.pdfUrl,
-      pdfPath: item.pdfPath ?? "",
+      pages: item.pages,
+      pagePaths: item.pagePaths,
+      folderPath: item.folderPath,
+      aspectRatio: item.aspectRatio,
+      originalPdfSize: item.originalPdfSize,
+      watermarkApplied: item.watermarkApplied,
       fileSize: item.fileSize,
-      fileName: item.pdfPath ? item.pdfPath.split("/").pop() ?? "file.pdf" : "PDF tersimpan",
+      fileName:
+        item.pages.length > 0
+          ? `${item.pages.length} halaman WebP tersimpan`
+          : "PDF format lama",
+      isLegacyPdf: item.isLegacyPdf,
       isPublished: item.isPublished,
     });
     setModalOpen(true);
@@ -112,75 +242,250 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
       return;
     }
     if (file.size > WARTA_MAX_FILE_BYTES) {
-      toast.error("Ukuran file maksimal 30 MB.");
+      toast.error("Ukuran file PDF maksimal 30 MB.");
       return;
     }
 
-    setUploading(true);
-    try {
-      const signRes = await fetch("/api/admin/warta/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: "application/pdf",
-          size: file.size,
-        }),
-      });
-      const signData = (await signRes.json()) as {
-        signedUrl?: string;
-        path?: string;
-        publicUrl?: string;
-        error?: string;
-      };
+    setProcessing(true);
+    setProgress({ current: 0, total: 1, stage: "prepare" });
 
-      if (!signRes.ok || !signData.signedUrl || !signData.publicUrl || !signData.path) {
-        toast.error(signData.error || "Gagal menyiapkan unggahan PDF.");
-        return;
+    let pdfDoc: MinimalPdfDoc | null = null;
+    await cleanupTempFolder();
+
+    try {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
+
+      const bytes = await file.arrayBuffer();
+      const rawDoc = await pdfjs.getDocument({
+        data: new Uint8Array(bytes),
+      }).promise;
+      pdfDoc = rawDoc as unknown as MinimalPdfDoc;
+
+      const numPages = pdfDoc.numPages;
+      if (!numPages || numPages < 1) {
+        throw new Error("Dokumen PDF tidak memiliki halaman.");
+      }
+      if (numPages > WARTA_MAX_PAGES) {
+        throw new Error(`Jumlah halaman maksimal ${WARTA_MAX_PAGES} halaman per edisi.`);
       }
 
-      const putRes = await fetch(signData.signedUrl, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/pdf",
-          "x-upsert": "false",
-          "cache-control": "max-age=31536000",
-        },
-        body: file,
-      });
+      const contentType = detectWebpSupport() ? "image/webp" : "image/jpeg";
+      const quality = contentType === "image/webp" ? 0.8 : 0.82;
 
-      if (!putRes.ok) {
-        const errText = await putRes.text().catch(() => "");
-        let msg = "Gagal mengunggah PDF ke Supabase Storage.";
-        try {
-          const parsed = JSON.parse(errText) as { message?: string; error?: string };
-          if (parsed.message || parsed.error) msg = parsed.message || parsed.error || msg;
-        } catch {
-          if (errText) msg = errText.slice(0, 160);
+      // Minta signed upload URL per batch 10 halaman (aman di batas subrequest Workers)
+      const uploadsMap = new Map<number, SignedUploadItem>();
+      let folderId = "";
+      let folderPath = "";
+
+      for (let start = 1; start <= numPages; start += SIGN_BATCH_SIZE) {
+        const pageNumbers: number[] = [];
+        for (let p = start; p < start + SIGN_BATCH_SIZE && p <= numPages; p++) {
+          pageNumbers.push(p);
         }
-        toast.error(msg);
-        return;
+
+        const signRes = await fetch("/api/admin/warta/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(folderId ? { folderId } : {}),
+            pageNumbers,
+            contentType,
+          }),
+        });
+        const signData = (await signRes.json()) as {
+          folderId?: string;
+          folderPath?: string;
+          uploads?: SignedUploadItem[];
+          error?: string;
+        };
+
+        if (
+          !signRes.ok ||
+          !signData.folderId ||
+          !signData.folderPath ||
+          !Array.isArray(signData.uploads)
+        ) {
+          throw new Error(signData.error || "Gagal menyiapkan tautan unggah halaman.");
+        }
+
+        folderId = signData.folderId;
+        folderPath = signData.folderPath;
+        tempFolderRef.current = folderPath;
+
+        for (const item of signData.uploads) {
+          uploadsMap.set(item.pageNum, item);
+        }
+      }
+
+      const pageUrls: string[] = new Array(numPages);
+      const pagePaths: string[] = new Array(numPages);
+      const errorBox: { error: Error | null } = { error: null };
+      const inFlight = new Set<Promise<void>>();
+      let totalOutputBytes = 0;
+      let aspectRatio = 0.707;
+      let completedUploads = 0;
+
+      const runUpload = async (
+        target: SignedUploadItem,
+        blob: Blob,
+        pageNum: number
+      ): Promise<void> => {
+        try {
+          const putRes = await fetch(target.signedUrl, {
+            method: "PUT",
+            headers: {
+              "Content-Type": target.contentType,
+              "x-upsert": "false",
+              "cache-control": "max-age=31536000",
+            },
+            body: blob,
+          });
+          if (!putRes.ok) {
+            const errText = await putRes.text().catch(() => "");
+            throw new Error(
+              `Gagal mengunggah halaman ${pageNum}${errText ? `: ${errText.slice(0, 120)}` : ""}`
+            );
+          }
+          pageUrls[pageNum - 1] = target.publicUrl;
+          pagePaths[pageNum - 1] = target.path;
+          completedUploads++;
+          setProgress({
+            current: completedUploads,
+            total: numPages,
+            stage: "upload",
+          });
+        } catch (err) {
+          if (!errorBox.error) {
+            errorBox.error =
+              err instanceof Error ? err : new Error(`Gagal mengunggah halaman ${pageNum}.`);
+          }
+        }
+      };
+
+      const applyWatermarkNow = useWatermark;
+
+      for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+        if (errorBox.error) break;
+        setProgress({
+          current: pageNum,
+          total: numPages,
+          stage: "convert",
+        });
+
+        const page = await pdfDoc.getPage(pageNum);
+        const baseVp = page.getViewport({ scale: 1 });
+        if (pageNum === 1 && baseVp.height > 0) {
+          aspectRatio = Number((baseVp.width / baseVp.height).toFixed(4));
+        }
+
+        const desiredW = Math.min(1360, Math.max(1150, Math.round(baseVp.width * 2.2)));
+        const scale = Math.min(
+          3,
+          desiredW / baseVp.width,
+          1850 / Math.max(baseVp.width, baseVp.height)
+        );
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          page.cleanup?.();
+          throw new Error("Browser gagal membuat kanvas konversi.");
+        }
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({
+          canvasContext: ctx,
+          canvas,
+          viewport,
+        }).promise;
+
+        if (applyWatermarkNow) {
+          drawSubtleWatermark(ctx, canvas.width, canvas.height, WARTA_WATERMARK_TEXT);
+        }
+
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), contentType, quality)
+        );
+
+        page.cleanup?.();
+        canvas.width = 0;
+        canvas.height = 0;
+
+        if (!blob) {
+          throw new Error(`Gagal mengubah halaman ${pageNum} menjadi gambar.`);
+        }
+
+        totalOutputBytes += blob.size;
+
+        const target = uploadsMap.get(pageNum);
+        if (!target) {
+          throw new Error(`Tautan unggah halaman ${pageNum} tidak tersedia.`);
+        }
+
+        const uploadPromise = runUpload(target, blob, pageNum);
+        inFlight.add(uploadPromise);
+        void uploadPromise.finally(() => {
+          inFlight.delete(uploadPromise);
+        });
+
+        if (inFlight.size >= UPLOAD_CONCURRENCY) {
+          await Promise.race(inFlight);
+        }
+      }
+
+      await Promise.all(inFlight);
+
+      if (errorBox.error) {
+        throw errorBox.error;
       }
 
       setForm((prev) => ({
         ...prev,
-        pdfUrl: signData.publicUrl!,
-        pdfPath: signData.path!,
-        fileSize: file.size,
-        fileName: file.name,
+        pages: pageUrls,
+        pagePaths,
+        folderPath,
+        aspectRatio,
+        originalPdfSize: file.size,
+        watermarkApplied: applyWatermarkNow,
+        fileSize: totalOutputBytes,
+        fileName: `${numPages} hal. ${contentType === "image/webp" ? "WebP" : "JPEG"}`,
+        isLegacyPdf: false,
       }));
 
-      if (file.size > WARTA_WARN_FILE_BYTES) {
+      const origLabel = formatFileSize(file.size) ?? "";
+      const outLabel = formatFileSize(totalOutputBytes) ?? "";
+      const pct =
+        file.size > totalOutputBytes
+          ? ` (hemat ${Math.round((1 - totalOutputBytes / file.size) * 100)}%)`
+          : "";
+
+      if (totalOutputBytes > WARTA_WARN_WEBP_BYTES) {
         toast.warning(
-          `PDF terunggah (${formatFileSize(file.size)}). Disarankan kompres ke 1–4 MB agar cepat dibuka di HP umat.`
+          `Selesai: ${numPages} hal. (${origLabel} → ${outLabel})${pct}. Ukuran masih agak besar.`
         );
       } else {
-        toast.success("PDF berhasil diunggah.");
+        toast.success(
+          `Konversi selesai: ${numPages} hal. (${origLabel} → ${outLabel})${pct}.`
+        );
       }
-    } catch {
-      toast.error("Terjadi kesalahan koneksi saat mengunggah PDF.");
+    } catch (err) {
+      await cleanupTempFolder();
+      console.error("Konversi/unggah buletin gagal:", err);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat memproses PDF buletin."
+      );
     } finally {
-      setUploading(false);
+      pdfDoc?.destroy?.();
+      setProcessing(false);
+      setProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -195,7 +500,7 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
       toast.error("Tanggal terbit wajib diisi.");
       return;
     }
-    if (!form.pdfUrl) {
+    if (form.pages.length === 0 && !form.isLegacyPdf) {
       toast.error("Silakan unggah file PDF buletin terlebih dahulu.");
       return;
     }
@@ -203,7 +508,6 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
     setSaving(true);
     try {
       const isEdit = Boolean(form.id);
-      const parsedPages = Number(form.pageCount);
       const res = await fetch("/api/admin/warta", {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,12 +517,12 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
           editionNumber: form.editionNumber.trim() || null,
           publishedDate: form.publishedDate,
           summary: form.summary.trim() || null,
-          pageCount:
-            Number.isFinite(parsedPages) && parsedPages > 0
-              ? Math.round(parsedPages)
-              : null,
-          pdfUrl: form.pdfUrl,
-          pdfPath: form.pdfPath || null,
+          pages: form.pages,
+          pagePaths: form.pagePaths,
+          folderPath: form.folderPath,
+          aspectRatio: form.aspectRatio,
+          originalPdfSize: form.originalPdfSize,
+          watermarkApplied: form.watermarkApplied,
           fileSize: form.fileSize,
           isPublished: form.isPublished,
         }),
@@ -234,12 +538,15 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
         return;
       }
 
+      // Folder baru sudah resmi tersimpan — jangan dihapus saat modal ditutup
+      tempFolderRef.current = null;
+
       if (isEdit) {
         setItems((prev) => prev.map((r) => (r.id === data.item!.id ? data.item! : r)));
         toast.success("Buletin berhasil diperbarui.");
       } else {
         setItems((prev) => [data.item!, ...prev]);
-        toast.success("Buletin baru berhasil ditambahkan.");
+        toast.success("Buletin baru berhasil disimpan.");
       }
       setModalOpen(false);
     } catch {
@@ -284,7 +591,9 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
   };
 
   const handleDelete = async (item: WartaItem) => {
-    const ok = window.confirm(`Hapus buletin "${item.title}" beserta file PDF-nya?`);
+    const ok = window.confirm(
+      `Hapus buletin "${item.title}" beserta seluruh halaman gambarnya?`
+    );
     if (!ok) return;
 
     setBusyId(item.id);
@@ -306,7 +615,15 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
     }
   };
 
-  const isLargeFile = Boolean(form.fileSize && form.fileSize > WARTA_WARN_FILE_BYTES);
+  const savedPct =
+    form.originalPdfSize && form.fileSize && form.originalPdfSize > form.fileSize
+      ? Math.round((1 - form.fileSize / form.originalPdfSize) * 100)
+      : null;
+
+  const progressPct =
+    progress && progress.total > 0
+      ? Math.min(100, Math.round((progress.current / progress.total) * 100))
+      : 0;
 
   return (
     <div className="space-y-5">
@@ -335,7 +652,7 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
       <div className="bg-[#FAF7F2] border border-[#E8E0D0] rounded-xl px-4 py-3 text-[13px] text-[#6B5744] flex items-start gap-2.5">
         <BookOpen className="h-4 w-4 text-[#B8960C] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          Unggah file PDF buletin mingguan (maks. 30 MB; sangat disarankan dikompres menjadi <strong>1–4 MB / 150 dpi</strong> agar cepat dibuka di ponsel dan hemat bandwidth Supabase). Pastikan bucket <strong>katedral-media</strong> mengizinkan <code>application/pdf</code>.
+          File PDF (maks. 30 MB / {WARTA_MAX_PAGES} hal.) otomatis diubah menjadi <strong>gambar WebP ringan per halaman</strong> dengan watermark tipis di browser Anda. <strong>File PDF asli tidak diunggah ke server publik</strong> sehingga umat hanya bisa membacanya langsung di website.
         </p>
       </div>
 
@@ -347,7 +664,7 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
               <tr>
                 <th className="px-5 py-3.5 font-bold">Tanggal Terbit</th>
                 <th className="px-5 py-3.5 font-bold">Judul / Edisi</th>
-                <th className="px-5 py-3.5 font-bold">File PDF</th>
+                <th className="px-5 py-3.5 font-bold">Format &amp; Ukuran</th>
                 <th className="px-5 py-3.5 font-bold">Status</th>
                 <th className="px-5 py-3.5 font-bold text-right">Aksi</th>
               </tr>
@@ -355,9 +672,6 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
             <tbody className="divide-y divide-[#EDE8DF]">
               {filtered.map((item) => {
                 const sizeLabel = formatFileSize(item.fileSize);
-                const rowIsLarge = Boolean(
-                  item.fileSize && item.fileSize > WARTA_WARN_FILE_BYTES
-                );
                 return (
                   <tr key={item.id} className="hover:bg-[#FAF7F2] transition-colors">
                     <td className="px-5 py-4 whitespace-nowrap text-xs font-semibold text-[#8A6D07] uppercase tracking-wider">
@@ -377,29 +691,39 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
                       )}
                     </td>
                     <td className="px-5 py-4 text-xs text-[#6B5744] whitespace-nowrap">
-                      <div className="flex flex-col gap-1">
-                        <a
-                          href={item.pdfUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#8A6D07] hover:underline font-medium"
-                        >
-                          <FileText className="h-3.5 w-3.5" />
-                          <span>Buka PDF</span>
-                        </a>
-                        <span
-                          className={`text-[11px] ${
-                            rowIsLarge ? "text-[#B45309] font-semibold" : "text-[#9C8B7A]"
-                          }`}
-                        >
-                          {[
-                            item.pageCount ? `${item.pageCount} hal.` : null,
-                            sizeLabel,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "—"}
-                        </span>
-                      </div>
+                      {item.isLegacyPdf ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFFBEB] text-[#B45309] border border-[#F5D08A]">
+                            <AlertTriangle className="h-3 w-3" /> Format Lama (PDF)
+                          </span>
+                          <span className="text-[11px] text-[#9C8B7A]">
+                            Edit &amp; unggah ulang PDF
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#2C1F14]">
+                              <FileText className="h-3.5 w-3.5 text-[#B8960C]" />
+                              {item.pageCount ?? item.pages.length} hal. WebP
+                            </span>
+                            {item.watermarkApplied && (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#FAF7F2] border border-[#E8E0D0] text-[10px] font-semibold text-[#8A6D07]"
+                                title={`Watermark: ${WARTA_WATERMARK_TEXT}`}
+                              >
+                                <ShieldCheck className="h-2.5 w-2.5" /> WM
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-[#9C8B7A]">
+                            {sizeLabel || "—"}
+                            {item.originalPdfSize && item.fileSize && item.originalPdfSize > item.fileSize
+                              ? ` (dari ${formatFileSize(item.originalPdfSize)})`
+                              : ""}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
                       {item.isPublished ? (
@@ -414,7 +738,7 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-end gap-2">
-                        {item.isPublished && (
+                        {item.isPublished && !item.isLegacyPdf && (
                           <Link
                             href={`/warta/${item.slug}`}
                             target="_blank"
@@ -477,9 +801,7 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1F14]/55 backdrop-blur-sm"
-          onClick={() => {
-            if (!saving && !uploading) setModalOpen(false);
-          }}
+          onClick={closeModal}
         >
           <div
             className="w-full max-w-lg bg-white rounded-2xl border border-[#E8E0D0] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
@@ -494,14 +816,14 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
                   {form.id ? "Edit Buletin Katedral" : "Tambah Buletin Katedral"}
                 </h2>
                 <p className="text-xs text-[#9C8B7A] mt-0.5">
-                  File PDF otomatis tampil dalam mode flipbook &amp; gulir di menu Warta.
+                  PDF dikonversi ke WebP per halaman · Tanpa tombol unduh di situs publik.
                 </p>
               </div>
               <button
                 type="button"
-                disabled={saving || uploading}
-                onClick={() => setModalOpen(false)}
-                className="p-2 rounded-lg text-[#6B5744] hover:bg-[#EDE8DF] cursor-pointer"
+                disabled={saving || processing}
+                onClick={closeModal}
+                className="p-2 rounded-lg text-[#6B5744] hover:bg-[#EDE8DF] cursor-pointer disabled:opacity-40"
                 aria-label="Tutup"
               >
                 <X className="h-4 w-4" />
@@ -572,36 +894,88 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
                 />
               </div>
 
+              {/* Opsi Watermark Tipis */}
+              <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-[#E8E0D0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={processing}
+                  checked={useWatermark}
+                  onChange={(e) => setUseWatermark(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#B8960C]"
+                />
+                <span className="text-xs text-[#6B5744] leading-relaxed">
+                  <strong className="text-[#2C1F14] flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#B8960C]" />
+                    Tambahkan watermark tipis otomatis
+                  </strong>
+                  Mencetak teks transparan &ldquo;{WARTA_WATERMARK_TEXT}&rdquo; diagonal di setiap halaman saat PDF dikonversi.
+                </span>
+              </label>
+
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
-                  File PDF Buletin <span className="text-[#8B3A3A]">*</span>
+                  Pilih File PDF Sumber <span className="text-[#8B3A3A]">*</span>
                 </label>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="application/pdf,.pdf"
                   className="hidden"
-                  onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+                  onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
                 />
                 <button
                   type="button"
-                  disabled={uploading}
+                  disabled={processing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full border-2 border-dashed border-[#DDD8D0] hover:border-[#B8960C] rounded-xl p-5 text-center bg-[#FAF7F2] transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full border-2 border-dashed border-[#DDD8D0] hover:border-[#B8960C] rounded-xl p-5 text-center bg-[#FAF7F2] transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-wait"
                 >
-                  {uploading ? (
-                    <div className="flex flex-col items-center gap-2 text-[#8A6D07]">
+                  {processing ? (
+                    <div className="flex flex-col items-center gap-2.5 text-[#8A6D07]">
                       <Loader2 className="h-6 w-6 animate-spin" />
-                      <span className="text-xs font-semibold">Mengunggah PDF ke Supabase...</span>
+                      <span className="text-xs font-semibold">
+                        {progress?.stage === "prepare" && "Membaca dokumen PDF..."}
+                        {progress?.stage === "convert" &&
+                          `Mengonversi halaman ${progress.current} / ${progress.total} ke WebP...`}
+                        {progress?.stage === "upload" &&
+                          `Mengunggah halaman ${progress.current} / ${progress.total} (${progressPct}%)...`}
+                      </span>
+                      <div className="w-full max-w-xs h-2 rounded-full bg-[#E8E0D0] overflow-hidden">
+                        <div
+                          className="h-full bg-[#B8960C] transition-all duration-200"
+                          style={{ width: `${progress?.stage === "prepare" ? 5 : progressPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] text-[#9C8B7A]">
+                        Jangan tutup jendela ini sampai selesai.
+                      </span>
                     </div>
-                  ) : form.pdfUrl ? (
+                  ) : form.pages.length > 0 ? (
                     <div className="flex flex-col items-center gap-1.5">
-                      <FileText className="h-6 w-6 text-[#8A6D07]" />
+                      <CheckCircle2 className="h-6 w-6 text-[#2E7D32]" />
                       <span className="text-sm font-semibold text-[#2C1F14]">
-                        {form.fileName || "PDF sudah terunggah"}
+                        {form.fileName || `${form.pages.length} halaman WebP siap`}
                       </span>
                       <span className="text-xs text-[#6B5744]">
-                        {formatFileSize(form.fileSize) || "Klik untuk mengganti file"}
+                        {[
+                          formatFileSize(form.fileSize),
+                          savedPct !== null ? `hemat ${savedPct}% dari PDF` : null,
+                          form.watermarkApplied ? "berwatermark" : "tanpa watermark",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      <span className="text-[11px] text-[#8A6D07] underline mt-0.5">
+                        Klik untuk mengganti dengan PDF lain
+                      </span>
+                    </div>
+                  ) : form.isLegacyPdf ? (
+                    <div className="flex flex-col items-center gap-1.5 text-[#92400E]">
+                      <AlertTriangle className="h-6 w-6 text-[#D97706]" />
+                      <span className="text-sm font-semibold">
+                        Edisi ini masih format PDF lama
+                      </span>
+                      <span className="text-xs text-[#6B5744]">
+                        Klik di sini untuk memilih PDF lalu mengonversinya ke WebP.
                       </span>
                     </div>
                   ) : (
@@ -610,49 +984,35 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
                       <span className="text-sm font-semibold text-[#2C1F14]">
                         Klik untuk memilih file PDF
                       </span>
-                      <span className="text-xs text-[#9C8B7A]">Maksimal 30 MB · ideal 1–4 MB</span>
+                      <span className="text-xs text-[#9C8B7A]">
+                        Maks. 30 MB / {WARTA_MAX_PAGES} hal. · Otomatis jadi WebP ringan
+                      </span>
                     </div>
                   )}
                 </button>
 
-                {isLargeFile && (
+                {form.pages.length > 0 && form.fileSize && form.fileSize > WARTA_WARN_WEBP_BYTES && (
                   <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#F5D08A] bg-[#FFFBEB] px-3 py-2 text-[12px] text-[#92400E]">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" />
                     <p className="leading-snug">
-                      Ukuran file cukup besar ({formatFileSize(form.fileSize)}). File tetap bisa disimpan, namun disarankan dikompres ke <strong>1–4 MB (150 dpi)</strong> agar cepat dibuka umat melalui jaringan seluler.
+                      Total halaman WebP cukup besar ({formatFileSize(form.fileSize)}). Tetap bisa disimpan, namun pastikan jumlah halaman tidak berlebihan agar cepat dibuka di HP.
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
-                    Jumlah Hal.
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={500}
-                    value={form.pageCount}
-                    onChange={(e) => setForm((prev) => ({ ...prev, pageCount: e.target.value }))}
-                    placeholder="Opsional"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
-                    Ringkasan Singkat
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={400}
-                    value={form.summary}
-                    onChange={(e) => setForm((prev) => ({ ...prev, summary: e.target.value }))}
-                    placeholder="Opsional — topik utama edisi ini"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#6B5744] mb-1.5">
+                  Ringkasan Singkat
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={form.summary}
+                  onChange={(e) => setForm((prev) => ({ ...prev, summary: e.target.value }))}
+                  placeholder="Opsional — topik utama edisi ini"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#DDD8D0] text-sm text-[#2C1F14] focus:outline-none focus:border-[#B8960C]"
+                />
               </div>
 
               <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E8E0D0] cursor-pointer">
@@ -675,15 +1035,15 @@ export function WartaAdminClient({ initialItems }: WartaAdminClientProps) {
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#EDE8DF]">
                 <button
                   type="button"
-                  disabled={saving || uploading}
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#DDD8D0] text-sm font-medium text-[#6B5744] hover:bg-[#FAF7F2] cursor-pointer"
+                  disabled={saving || processing}
+                  onClick={closeModal}
+                  className="px-4 py-2 rounded-lg border border-[#DDD8D0] text-sm font-medium text-[#6B5744] hover:bg-[#FAF7F2] cursor-pointer disabled:opacity-40"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || uploading || !form.pdfUrl}
+                  disabled={saving || processing || (form.pages.length === 0 && !form.isLegacyPdf)}
                   className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#B8960C] text-white text-sm font-semibold hover:bg-[#9A7A00] disabled:opacity-60 cursor-pointer"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}

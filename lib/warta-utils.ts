@@ -1,12 +1,21 @@
 export const WARTA_TYPE = "BULLETIN";
 export const WARTA_BUCKET = "katedral-media";
 export const WARTA_FOLDER = "warta";
-export const WARTA_WARN_FILE_BYTES = 8 * 1024 * 1024; // Peringatan kompresi > 8 MB
-export const WARTA_MAX_FILE_BYTES = 30 * 1024 * 1024; // Batas keras 30 MB
+export const WARTA_MAX_FILE_BYTES = 30 * 1024 * 1024; // Batas input PDF di browser admin: 30 MB
+export const WARTA_MAX_PAGES = 120;
+export const WARTA_WARN_WEBP_BYTES = 12 * 1024 * 1024; // Peringatan bila total WebP > 12 MB
+export const WARTA_WATERMARK_TEXT = "Katedral Santo Yosef Pontianak";
 
 export type WartaMetadata = {
   editionNumber?: string | null;
-  pdfUrl: string;
+  pages?: string[];
+  pagePaths?: string[];
+  folderPath?: string | null;
+  aspectRatio?: number | null;
+  originalPdfSize?: number | null;
+  watermarkApplied?: boolean;
+  // Legacy PDF fields (hanya untuk baca/hapus data lama)
+  pdfUrl?: string | null;
   pdfPath?: string | null;
   fileSize?: number | null;
   pageCount?: number | null;
@@ -19,8 +28,16 @@ export type WartaItem = {
   slug: string;
   editionNumber: string | null;
   publishedDate: string; // YYYY-MM-DD
-  pdfUrl: string;
+  pages: string[];
+  pagePaths: string[];
+  folderPath: string | null;
+  aspectRatio: number; // width / height
+  originalPdfSize: number | null;
+  watermarkApplied: boolean;
+  // Legacy
+  pdfUrl: string | null;
   pdfPath: string | null;
+  isLegacyPdf: boolean;
   fileSize: number | null;
   pageCount: number | null;
   summary: string | null;
@@ -111,6 +128,30 @@ export function slugifyWarta(input: string): string {
   return base || "buletin-katedral";
 }
 
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeWartaStoragePath(path: string | null | undefined): path is string {
+  if (!path) return false;
+  return (
+    path.startsWith(`${WARTA_FOLDER}/`) &&
+    !path.includes("..") &&
+    !path.includes("//") &&
+    !path.includes("\\")
+  );
+}
+
+export function isSafeWartaFolderPath(path: string | null | undefined): path is string {
+  if (!path) return false;
+  return new RegExp(`^${WARTA_FOLDER}/[A-Za-z0-9_-]{8,40}$`).test(path);
+}
+
 export function parseWartaRow(row: RawContentRow): WartaItem | null {
   if (!row || !row.id) return null;
 
@@ -123,11 +164,27 @@ export function parseWartaRow(row: RawContentRow): WartaItem | null {
     }
   }
 
-  const pdfUrl =
-    (typeof meta.pdfUrl === "string" && meta.pdfUrl.trim()) ||
-    (typeof row.imageUrl === "string" && row.imageUrl.trim()) ||
-    "";
-  if (!pdfUrl) return null;
+  const pages = Array.isArray(meta.pages)
+    ? meta.pages
+        .filter((u): u is string => typeof u === "string" && isSafeHttpUrl(u.trim()))
+        .map((u) => u.trim())
+    : [];
+
+  const pagePaths = Array.isArray(meta.pagePaths)
+    ? meta.pagePaths
+        .filter((p): p is string => typeof p === "string" && isSafeWartaStoragePath(p.trim()))
+        .map((p) => p.trim())
+    : [];
+
+  const legacyPdfUrl =
+    (typeof meta.pdfUrl === "string" && meta.pdfUrl.trim() && isSafeHttpUrl(meta.pdfUrl.trim())
+      ? meta.pdfUrl.trim()
+      : null) ||
+    (typeof row.imageUrl === "string" && row.imageUrl.trim() && isSafeHttpUrl(row.imageUrl.trim())
+      ? row.imageUrl.trim()
+      : null);
+
+  if (pages.length === 0 && !legacyPdfUrl) return null;
 
   const title = (row.title ?? "").trim() || "Buletin Mingguan Katedral Santo Yosef";
   const slug = (row.slug ?? "").trim() || row.id;
@@ -141,6 +198,21 @@ export function parseWartaRow(row: RawContentRow): WartaItem | null {
     return val instanceof Date ? val.toISOString() : String(val);
   };
 
+  const aspectRatio =
+    typeof meta.aspectRatio === "number" &&
+    Number.isFinite(meta.aspectRatio) &&
+    meta.aspectRatio >= 0.3 &&
+    meta.aspectRatio <= 2.5
+      ? meta.aspectRatio
+      : 0.707;
+
+  const computedPageCount =
+    pages.length > 0
+      ? pages.length
+      : typeof meta.pageCount === "number" && Number.isFinite(meta.pageCount) && meta.pageCount > 0
+        ? Math.round(meta.pageCount)
+        : null;
+
   return {
     id: row.id,
     title,
@@ -150,19 +222,31 @@ export function parseWartaRow(row: RawContentRow): WartaItem | null {
         ? meta.editionNumber.trim()
         : null,
     publishedDate,
-    pdfUrl,
+    pages,
+    pagePaths,
+    folderPath:
+      typeof meta.folderPath === "string" && isSafeWartaFolderPath(meta.folderPath.trim())
+        ? meta.folderPath.trim()
+        : null,
+    aspectRatio,
+    originalPdfSize:
+      typeof meta.originalPdfSize === "number" &&
+      Number.isFinite(meta.originalPdfSize) &&
+      meta.originalPdfSize > 0
+        ? meta.originalPdfSize
+        : null,
+    watermarkApplied: Boolean(meta.watermarkApplied),
+    pdfUrl: legacyPdfUrl,
     pdfPath:
-      typeof meta.pdfPath === "string" && meta.pdfPath.trim()
+      typeof meta.pdfPath === "string" && isSafeWartaStoragePath(meta.pdfPath.trim())
         ? meta.pdfPath.trim()
         : null,
+    isLegacyPdf: pages.length === 0 && Boolean(legacyPdfUrl),
     fileSize:
       typeof meta.fileSize === "number" && Number.isFinite(meta.fileSize) && meta.fileSize > 0
         ? meta.fileSize
         : null,
-    pageCount:
-      typeof meta.pageCount === "number" && Number.isFinite(meta.pageCount) && meta.pageCount > 0
-        ? Math.round(meta.pageCount)
-        : null,
+    pageCount: computedPageCount,
     summary:
       typeof meta.summary === "string" && meta.summary.trim()
         ? meta.summary.trim()
@@ -171,20 +255,6 @@ export function parseWartaRow(row: RawContentRow): WartaItem | null {
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
-}
-
-export function isSafeHttpUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-export function isSafeWartaStoragePath(path: string | null | undefined): path is string {
-  if (!path) return false;
-  return path.startsWith(`${WARTA_FOLDER}/`) && !path.includes("..");
 }
 
 export function sortWartaDesc(items: WartaItem[]): WartaItem[] {

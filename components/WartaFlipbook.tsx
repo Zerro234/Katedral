@@ -14,11 +14,9 @@ import {
   ZoomOut,
   Maximize2,
   Minimize2,
-  Download,
   Share2,
-  Loader2,
   AlertCircle,
-  ExternalLink,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { PageFlip } from "page-flip";
@@ -26,32 +24,10 @@ import type { PageFlip } from "page-flip";
 interface WartaFlipbookProps {
   title: string;
   dateLabel: string;
-  pdfUrl: string;
+  pages: string[];
+  aspectRatio?: number | null;
   summary?: string | null;
 }
-
-interface MinimalPdfViewport {
-  width: number;
-  height: number;
-}
-
-interface MinimalPdfPage {
-  getViewport(params: { scale: number }): MinimalPdfViewport;
-  render(params: {
-    canvasContext: CanvasRenderingContext2D;
-    canvas: HTMLCanvasElement;
-    viewport: MinimalPdfViewport;
-  }): { promise: Promise<void> };
-  cleanup?(): void;
-}
-
-interface MinimalPdfDoc {
-  numPages: number;
-  getPage(num: number): Promise<MinimalPdfPage>;
-  destroy?(): void;
-}
-
-const PDF_WORKER_URL = "/pdf.worker.min.mjs";
 
 type ViewMode = "flip" | "scroll";
 
@@ -74,7 +50,8 @@ function getFlipWindow(pageIdx: number, maxPages: number): number[] {
 export function WartaFlipbook({
   title,
   dateLabel,
-  pdfUrl,
+  pages,
+  aspectRatio,
   summary,
 }: WartaFlipbookProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -83,157 +60,64 @@ export function WartaFlipbook({
   const pageFlipRef = useRef<PageFlip | null>(null);
   const pageImgElsRef = useRef(new Map<number, HTMLImageElement>());
   const pageSpinnerElsRef = useRef(new Map<number, HTMLDivElement>());
-  const renderedUrlsRef = useRef(new Map<number, string>());
-  const pdfDocRef = useRef<MinimalPdfDoc | null>(null);
-  const totalPagesRef = useRef(0);
-  const sessionIdRef = useRef(0);
-  const pendingQueueRef = useRef<number[]>([]);
-  const isPumpingRef = useRef(false);
+  const loadedPagesRef = useRef(new Set<number>());
   const currentPageRef = useRef(0);
-  const isMobileRef = useRef(false);
+
+  const totalPages = pages.length;
+  const safeRatio =
+    typeof aspectRatio === "number" &&
+    Number.isFinite(aspectRatio) &&
+    aspectRatio >= 0.3 &&
+    aspectRatio <= 2.5
+      ? aspectRatio
+      : 0.707;
 
   const [mode, setMode] = useState<ViewMode>("flip");
-  const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(0);
-  const [pageRatio, setPageRatio] = useState(0.707); // A4 default (w / h)
   const [isMobile, setIsMobile] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 960, height: 640 });
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [scrollUrls, setScrollUrls] = useState<Array<{ pageNum: number; url: string | null }>>([]);
+  const [flipReady, setFlipReady] = useState(false);
 
-  // Render 1 halaman PDF ke JPEG Blob URL (resolusi adaptif mobile/desktop)
-  const renderSinglePage = useCallback(async (pageNum: number, sessionId: number): Promise<string | null> => {
-    if (sessionId !== sessionIdRef.current) return null;
-    const cached = renderedUrlsRef.current.get(pageNum);
-    if (cached) return cached;
+  // Lazy-assign URL gambar hanya untuk jendela halaman yang sedang dibaca
+  const loadFlipWindow = useCallback(
+    (pageIdx: number) => {
+      const targets = getFlipWindow(pageIdx, totalPages);
+      for (const pageNum of targets) {
+        const url = pages[pageNum - 1];
+        const img = pageImgElsRef.current.get(pageNum);
+        const spinner = pageSpinnerElsRef.current.get(pageNum);
+        if (!url || !img) continue;
 
-    const pdfDoc = pdfDocRef.current;
-    if (!pdfDoc || pageNum < 1 || pageNum > pdfDoc.numPages) return null;
-
-    const page = await pdfDoc.getPage(pageNum);
-    if (sessionId !== sessionIdRef.current) {
-      page.cleanup?.();
-      return null;
-    }
-
-    const baseVp = page.getViewport({ scale: 1 });
-    const mobileNow = isMobileRef.current;
-    const targetWidth = mobileNow
-      ? Math.min(920, Math.max(720, Math.round(baseVp.width * 1.6)))
-      : Math.min(1320, Math.max(960, Math.round(baseVp.width * 2)));
-    const jpegQuality = mobileNow ? 0.82 : 0.88;
-    const scale = targetWidth / baseVp.width;
-    const viewport = page.getViewport({ scale });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      page.cleanup?.();
-      return null;
-    }
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    await page.render({
-      canvasContext: ctx,
-      canvas,
-      viewport,
-    }).promise;
-
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), "image/jpeg", jpegQuality)
-    );
-    page.cleanup?.();
-    canvas.width = 0;
-    canvas.height = 0;
-
-    if (!blob || sessionId !== sessionIdRef.current) return null;
-
-    const objUrl = URL.createObjectURL(blob);
-    renderedUrlsRef.current.set(pageNum, objUrl);
-
-    const imgEl = pageImgElsRef.current.get(pageNum);
-    if (imgEl) {
-      imgEl.src = objUrl;
-      imgEl.style.opacity = "1";
-    }
-    const spinnerEl = pageSpinnerElsRef.current.get(pageNum);
-    if (spinnerEl) {
-      spinnerEl.style.display = "none";
-    }
-
-    setScrollUrls((prev) =>
-      prev.map((entry) =>
-        entry.pageNum === pageNum ? { ...entry, url: objUrl } : entry
-      )
-    );
-
-    return objUrl;
-  }, []);
-
-  // Antrean render berurutan dengan prioritas halaman terbaru (lazy / windowed)
-  const enqueuePages = useCallback(
-    (pageNums: number[]) => {
-      const sessionId = sessionIdRef.current;
-      const toFront: number[] = [];
-      for (const n of pageNums) {
-        if (
-          n >= 1 &&
-          n <= totalPagesRef.current &&
-          !renderedUrlsRef.current.has(n) &&
-          !toFront.includes(n)
-        ) {
-          toFront.push(n);
+        if (!img.getAttribute("src")) {
+          img.onload = () => {
+            loadedPagesRef.current.add(pageNum);
+            img.style.opacity = "1";
+            if (spinner) spinner.style.display = "none";
+          };
+          img.onerror = () => {
+            if (spinner) {
+              spinner.innerHTML = `<span style="font-size:11px;font-weight:600;color:#8B3A3A;">Gagal memuat hal. ${pageNum}</span>`;
+            }
+          };
+          img.src = url;
+          if (img.complete && img.naturalWidth > 0) {
+            loadedPagesRef.current.add(pageNum);
+            img.style.opacity = "1";
+            if (spinner) spinner.style.display = "none";
+          }
         }
       }
-      if (toFront.length === 0) return;
-
-      const rest = pendingQueueRef.current.filter(
-        (n) => !toFront.includes(n) && !renderedUrlsRef.current.has(n)
-      );
-      pendingQueueRef.current = [...toFront, ...rest];
-
-      if (isPumpingRef.current) return;
-      isPumpingRef.current = true;
-
-      const pump = async () => {
-        try {
-          while (pendingQueueRef.current.length > 0) {
-            if (sessionId !== sessionIdRef.current) break;
-            const nextPage = pendingQueueRef.current.shift();
-            if (!nextPage || renderedUrlsRef.current.has(nextPage)) continue;
-            try {
-              await renderSinglePage(nextPage, sessionId);
-            } catch (err) {
-              console.warn(`Gagal merender halaman ${nextPage}:`, err);
-            }
-            await new Promise((r) => setTimeout(r, 12));
-          }
-        } finally {
-          if (sessionId === sessionIdRef.current) {
-            isPumpingRef.current = false;
-          }
-        }
-      };
-
-      void pump();
     },
-    [renderSinglePage]
+    [pages, totalPages]
   );
 
   // Pantau ukuran layar & stage (debounce agar flipbook tidak berkedip saat resize)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const measure = () => {
-      const mobile = window.innerWidth < 768;
-      isMobileRef.current = mobile;
-      setIsMobile(mobile);
+      setIsMobile(window.innerWidth < 768);
       if (stageRef.current) {
         setStageSize({
           width: stageRef.current.clientWidth,
@@ -263,127 +147,9 @@ export function WartaFlipbook({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Muat PDF & render halaman sampul saja terlebih dahulu (sisanya on-demand)
-  useEffect(() => {
-    const sessionId = ++sessionIdRef.current;
-    const urlMap = renderedUrlsRef.current;
-    pendingQueueRef.current = [];
-    isPumpingRef.current = false;
-
-    async function loadPdf() {
-      try {
-        const pdfjs = await import("pdfjs-dist");
-        if (sessionId !== sessionIdRef.current) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
-
-        const loadingTask = pdfjs.getDocument({
-          url: pdfUrl,
-          withCredentials: false,
-        });
-        const rawDoc = await loadingTask.promise;
-        const pdfDoc = rawDoc as unknown as MinimalPdfDoc;
-
-        if (sessionId !== sessionIdRef.current) {
-          pdfDoc.destroy?.();
-          return;
-        }
-
-        pdfDocRef.current = pdfDoc;
-        totalPagesRef.current = pdfDoc.numPages;
-
-        const firstPage = await pdfDoc.getPage(1);
-        const vp1 = firstPage.getViewport({ scale: 1 });
-        if (sessionId !== sessionIdRef.current) return;
-
-        setTotalPages(pdfDoc.numPages);
-        setPageRatio(vp1.width / vp1.height);
-
-        // Render sampul (halaman 1) agar begitu buku tampil langsung tajam
-        const coverUrl = await renderSinglePage(1, sessionId);
-        if (sessionId !== sessionIdRef.current) return;
-
-        setScrollUrls(
-          Array.from({ length: pdfDoc.numPages }, (_, idx) => ({
-            pageNum: idx + 1,
-            url: idx === 0 ? coverUrl : null,
-          }))
-        );
-        setStatus("ready");
-
-        // Pre-render halaman awal saja (windowed lazy loading)
-        enqueuePages(getFlipWindow(0, pdfDoc.numPages));
-      } catch (err) {
-        if (sessionId === sessionIdRef.current) {
-          console.error("Gagal memuat PDF buletin:", err);
-          setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : "Dokumen PDF tidak dapat dirender di browser ini."
-          );
-          setStatus("error");
-        }
-      }
-    }
-
-    void loadPdf();
-
-    return () => {
-      if (sessionIdRef.current === sessionId) {
-        sessionIdRef.current++;
-      }
-      pendingQueueRef.current = [];
-      isPumpingRef.current = false;
-      pdfDocRef.current?.destroy?.();
-      pdfDocRef.current = null;
-      totalPagesRef.current = 0;
-      for (const url of urlMap.values()) {
-        URL.revokeObjectURL(url);
-      }
-      urlMap.clear();
-    };
-  }, [pdfUrl, renderSinglePage, enqueuePages]);
-
-  // Mode gulir: render halaman hanya ketika mendekati viewport (hemat RAM ponsel)
-  useEffect(() => {
-    if (mode !== "scroll" || status !== "ready" || totalPages === 0) return;
-
-    enqueuePages([1, 2, 3]);
-
-    const nodes = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-scroll-page]")
-    );
-    if (nodes.length === 0 || typeof IntersectionObserver === "undefined") {
-      enqueuePages(Array.from({ length: Math.min(totalPages, 8) }, (_, i) => i + 1));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible: number[] = [];
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const num = Number((entry.target as HTMLElement).dataset.scrollPage);
-            if (Number.isFinite(num) && num >= 1) {
-              visible.push(num);
-              if (num + 1 <= totalPages) visible.push(num + 1);
-            }
-          }
-        }
-        if (visible.length > 0) {
-          visible.sort((a, b) => a - b);
-          enqueuePages(visible);
-        }
-      },
-      { root: null, rootMargin: "800px 0px", threshold: 0.01 }
-    );
-
-    for (const el of nodes) observer.observe(el);
-    return () => observer.disconnect();
-  }, [mode, status, totalPages, enqueuePages]);
-
   // Pasang St.PageFlip secara imperatif (terisolasi dari rekonsiliasi React)
   useEffect(() => {
-    if (mode !== "flip" || status !== "ready" || totalPages === 0) return;
+    if (mode !== "flip" || totalPages === 0) return;
     const mount = bookMountRef.current;
     if (!mount) return;
 
@@ -400,25 +166,25 @@ export function WartaFlipbook({
       imgMap.clear();
       spinnerMap.clear();
 
-      const availW = Math.max(260, stageSize.width - (isMobile ? 24 : 72));
+      const availW = Math.max(260, stageSize.width - (isMobile ? 24 : 88));
       const availH = Math.max(340, stageSize.height - (isMobile ? 28 : 36));
 
       let pageW: number;
       let pageH: number;
       if (isMobile) {
         pageW = availW;
-        pageH = pageW / pageRatio;
+        pageH = pageW / safeRatio;
         if (pageH > availH) {
           pageH = availH;
-          pageW = pageH * pageRatio;
+          pageW = pageH * safeRatio;
         }
       } else {
         const maxPageW = availW / 2;
         pageH = availH;
-        pageW = pageH * pageRatio;
+        pageW = pageH * safeRatio;
         if (pageW > maxPageW) {
           pageW = maxPageW;
-          pageH = pageW / pageRatio;
+          pageH = pageW / safeRatio;
         }
       }
 
@@ -434,6 +200,7 @@ export function WartaFlipbook({
         pageDiv.className = "bg-white overflow-hidden select-none relative shadow-md";
         pageDiv.setAttribute("data-density", "soft");
         pageDiv.style.background = "#FFFFFF";
+        pageDiv.style.setProperty("-webkit-touch-callout", "none");
 
         const spinner = document.createElement("div");
         spinner.className =
@@ -443,16 +210,20 @@ export function WartaFlipbook({
         const img = document.createElement("img");
         img.alt = `${title} - Halaman ${pageNum}`;
         img.draggable = false;
+        img.decoding = "async";
         img.style.width = "100%";
         img.style.height = "100%";
         img.style.objectFit = "contain";
         img.style.display = "block";
         img.style.background = "#FFFFFF";
+        img.style.pointerEvents = "none";
+        img.style.userSelect = "none";
+        img.style.setProperty("-webkit-user-drag", "none");
+        img.style.setProperty("-webkit-touch-callout", "none");
         img.style.transition = "opacity 0.25s ease";
 
-        const existingUrl = renderedUrlsRef.current.get(pageNum);
-        if (existingUrl) {
-          img.src = existingUrl;
+        if (loadedPagesRef.current.has(pageNum)) {
+          img.src = pages[pageNum - 1];
           img.style.opacity = "1";
           spinner.style.display = "none";
         } else {
@@ -490,12 +261,13 @@ export function WartaFlipbook({
         if (!Number.isNaN(idx)) {
           currentPageRef.current = idx;
           setCurrentPage(idx);
-          enqueuePages(getFlipWindow(idx, totalPages));
+          loadFlipWindow(idx);
         }
       });
 
-      enqueuePages(getFlipWindow(startPage, totalPages));
+      loadFlipWindow(startPage);
       pageFlipRef.current = instance;
+      if (!cancelled) setFlipReady(true);
     }
 
     void initFlipbook();
@@ -514,14 +286,14 @@ export function WartaFlipbook({
     };
   }, [
     mode,
-    status,
+    pages,
     totalPages,
     isMobile,
     stageSize.width,
     stageSize.height,
-    pageRatio,
+    safeRatio,
     title,
-    enqueuePages,
+    loadFlipWindow,
   ]);
 
   const handlePrev = useCallback(() => {
@@ -536,20 +308,20 @@ export function WartaFlipbook({
     pageFlipRef.current?.turnToPage(0);
     currentPageRef.current = 0;
     setCurrentPage(0);
-    enqueuePages(getFlipWindow(0, totalPages));
-  }, [enqueuePages, totalPages]);
+    loadFlipWindow(0);
+  }, [loadFlipWindow]);
 
   const handleLast = useCallback(() => {
     const lastIdx = Math.max(0, totalPages - 1);
     pageFlipRef.current?.turnToPage(lastIdx);
     currentPageRef.current = lastIdx;
     setCurrentPage(lastIdx);
-    enqueuePages(getFlipWindow(lastIdx, totalPages));
-  }, [enqueuePages, totalPages]);
+    loadFlipWindow(lastIdx);
+  }, [loadFlipWindow, totalPages]);
 
   // Navigasi panah keyboard
   useEffect(() => {
-    if (mode !== "flip" || status !== "ready") return;
+    if (mode !== "flip" || totalPages === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
@@ -560,7 +332,7 @@ export function WartaFlipbook({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mode, status, handlePrev, handleNext]);
+  }, [mode, totalPages, handlePrev, handleNext]);
 
   const toggleFullscreen = async () => {
     try {
@@ -605,12 +377,39 @@ export function WartaFlipbook({
   const isFirst = currentPage <= 0;
   const isLast = totalPages > 0 && currentPage >= totalPages - (isMobile ? 1 : 2);
 
+  if (totalPages === 0) {
+    return (
+      <div className="min-h-[calc(100vh-72px)] bg-[#1E150F] text-[#FAF7F2] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full p-8 rounded-2xl bg-[#2C1F14] border border-[#E2C25E]/30 text-center">
+          <AlertCircle className="h-9 w-9 text-[#E2C25E] mx-auto mb-3" />
+          <h2
+            className="text-2xl font-bold mb-2"
+            style={{ fontFamily: "var(--font-cormorant)" }}
+          >
+            Halaman Buletin Belum Tersedia
+          </h2>
+          <p className="text-sm text-[#FAF7F2]/75 leading-relaxed mb-6">
+            Tidak ada halaman gambar yang dapat ditampilkan untuk edisi ini.
+          </p>
+          <Link
+            href="/warta"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D4AF37] text-[#1A110B] text-sm font-bold hover:bg-[#E2C25E] transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Buletin
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}
-      className="flex flex-col bg-[#1E150F] text-[#FAF7F2] min-h-[calc(100vh-72px)]"
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ WebkitTouchCallout: "none" }}
+      className="flex flex-col bg-[#1E150F] text-[#FAF7F2] min-h-[calc(100vh-72px)] select-none"
     >
-      {/* Top Reader Bar */}
+      {/* Top Reader Bar (Tanpa Tombol Unduh) */}
       <div className="bg-[#2C1F14] border-b border-[#B8960C]/25 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <Link
@@ -630,12 +429,11 @@ export function WartaFlipbook({
             </h1>
             <p className="text-[11px] text-[#FAF7F2]/65 uppercase tracking-[0.14em] truncate">
               {dateLabel}
-              {totalPages > 0 && <span className="ml-2 text-[#E2C25E]">· {totalPages} hal.</span>}
+              <span className="ml-2 text-[#E2C25E]">· {totalPages} hal.</span>
             </p>
           </div>
         </div>
 
-        {/* Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="inline-flex rounded-lg bg-[#1A110B] p-0.5 border border-[#FAF7F2]/10">
             <button
@@ -675,24 +473,13 @@ export function WartaFlipbook({
           <button
             type="button"
             onClick={handleShare}
-            className="p-2 rounded-lg border border-[#FAF7F2]/15 text-[#FAF7F2]/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#FAF7F2]/15 text-[#FAF7F2]/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer text-xs font-semibold"
             title="Bagikan Buletin"
             aria-label="Bagikan Buletin"
           >
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Bagikan</span>
           </button>
-
-          <a
-            href={pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            download
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#D4AF37] text-[#1A110B] text-xs font-bold hover:bg-[#E2C25E] transition-colors"
-            title="Unduh PDF"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Unduh PDF</span>
-          </a>
         </div>
       </div>
 
@@ -701,50 +488,26 @@ export function WartaFlipbook({
         ref={stageRef}
         className={`relative flex-1 w-full ${
           mode === "flip"
-            ? "overflow-auto flex items-center justify-center min-h-[520px] sm:min-h-[600px]"
+            ? "overflow-auto flex min-h-[520px] sm:min-h-[600px]"
             : "overflow-y-auto px-3 sm:px-6 py-6"
         }`}
       >
-        {status === "loading" && (
-          <div className="flex flex-col items-center justify-center gap-3 py-24 text-center px-6">
-            <Loader2 className="h-8 w-8 animate-spin text-[#E2C25E]" />
-            <p className="text-sm text-[#FAF7F2]/85">Menyiapkan lembaran buletin...</p>
-          </div>
-        )}
+        {mode === "flip" && (
+          <div className="relative w-full min-h-full flex p-2 sm:p-4">
+            {!flipReady && (
+              <div className="m-auto flex flex-col items-center justify-center gap-3 py-20 text-center">
+                <Loader2 className="h-7 w-7 animate-spin text-[#E2C25E]" />
+                <p className="text-sm text-[#FAF7F2]/80">Menyiapkan lembaran buletin...</p>
+              </div>
+            )}
 
-        {status === "error" && (
-          <div className="max-w-lg mx-auto my-16 p-7 rounded-2xl bg-[#2C1F14] border border-[#E2C25E]/30 text-center">
-            <AlertCircle className="h-9 w-9 text-[#E2C25E] mx-auto mb-3" />
-            <h2
-              className="text-2xl font-bold text-[#FAF7F2] mb-2"
-              style={{ fontFamily: "var(--font-cormorant)" }}
-            >
-              Flipbook Tidak Dapat Dimuat
-            </h2>
-            <p className="text-sm text-[#FAF7F2]/75 leading-relaxed mb-6">
-              {errorMsg || "Terjadi kendala saat menampilkan dokumen PDF secara interaktif."}
-              {" "}Anda tetap dapat membuka atau mengunduh file PDF aslinya secara langsung.
-            </p>
-            <a
-              href={pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D4AF37] text-[#1A110B] text-sm font-bold hover:bg-[#E2C25E] transition-colors"
-            >
-              <ExternalLink className="h-4 w-4" /> Buka PDF Langsung
-            </a>
-          </div>
-        )}
-
-        {status === "ready" && mode === "flip" && (
-          <div className="relative w-full h-full flex items-center justify-center p-2 sm:p-4">
-            {!isMobile && (
+            {!isMobile && flipReady && (
               <>
                 <button
                   type="button"
                   onClick={handlePrev}
                   disabled={isFirst}
-                  className="hidden md:flex absolute left-4 z-20 w-10 h-10 rounded-full items-center justify-center bg-[#2C1F14]/90 border border-[#E2C25E]/40 text-[#FAF7F2] hover:bg-[#D4AF37] hover:text-[#1A110B] disabled:opacity-25 disabled:pointer-events-none transition-colors shadow-lg cursor-pointer"
+                  className="hidden md:flex fixed-none absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full items-center justify-center bg-[#2C1F14]/90 border border-[#E2C25E]/40 text-[#FAF7F2] hover:bg-[#D4AF37] hover:text-[#1A110B] disabled:opacity-25 disabled:pointer-events-none transition-colors shadow-lg cursor-pointer"
                   aria-label="Halaman sebelumnya"
                 >
                   <ChevronLeft className="h-5 w-5" />
@@ -753,7 +516,7 @@ export function WartaFlipbook({
                   type="button"
                   onClick={handleNext}
                   disabled={isLast}
-                  className="hidden md:flex absolute right-4 z-20 w-10 h-10 rounded-full items-center justify-center bg-[#2C1F14]/90 border border-[#E2C25E]/40 text-[#FAF7F2] hover:bg-[#D4AF37] hover:text-[#1A110B] disabled:opacity-25 disabled:pointer-events-none transition-colors shadow-lg cursor-pointer"
+                  className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full items-center justify-center bg-[#2C1F14]/90 border border-[#E2C25E]/40 text-[#FAF7F2] hover:bg-[#D4AF37] hover:text-[#1A110B] disabled:opacity-25 disabled:pointer-events-none transition-colors shadow-lg cursor-pointer"
                   aria-label="Halaman berikutnya"
                 >
                   <ChevronRight className="h-5 w-5" />
@@ -762,10 +525,11 @@ export function WartaFlipbook({
             )}
 
             <div
-              className="transition-transform duration-200 ease-out"
+              className="m-auto transition-transform duration-200 ease-out"
               style={{
+                display: flipReady ? "block" : "none",
                 transform: `scale(${zoom})`,
-                transformOrigin: zoom > 1 ? "center top" : "center center",
+                transformOrigin: zoom > 1 ? "top left" : "center center",
               }}
             >
               <div
@@ -776,7 +540,7 @@ export function WartaFlipbook({
           </div>
         )}
 
-        {status === "ready" && mode === "scroll" && (
+        {mode === "scroll" && (
           <div
             className="mx-auto space-y-5"
             style={{ maxWidth: `${Math.round(780 * zoom)}px` }}
@@ -786,33 +550,22 @@ export function WartaFlipbook({
                 {summary}
               </p>
             )}
-            {scrollUrls.map(({ pageNum, url }) => (
+            {pages.map((url, idx) => (
               <div
-                key={pageNum}
-                data-scroll-page={pageNum}
-                className="bg-white rounded-md overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.35)]"
+                key={`${url}-${idx}`}
+                className="bg-white rounded-md overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.35)] relative"
+                style={{ aspectRatio: `${safeRatio}` }}
               >
-                {url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={url}
-                    alt={`${title} - Halaman ${pageNum}`}
-                    className="w-full h-auto block"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div
-                    className="w-full flex items-center justify-center bg-[#FAF7F2] text-[#9C8B7A]"
-                    style={{ aspectRatio: `${pageRatio}` }}
-                  >
-                    <div className="flex flex-col items-center gap-2">
-                      <Loader2 className="h-5 w-5 animate-spin text-[#B8960C]" />
-                      <span className="text-xs font-semibold tracking-wider">
-                        Memuat halaman {pageNum}...
-                      </span>
-                    </div>
-                  </div>
-                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`${title} - Halaman ${idx + 1}`}
+                  loading={idx < 2 ? "eager" : "lazy"}
+                  decoding="async"
+                  draggable={false}
+                  className="w-full h-full object-contain block pointer-events-none select-none bg-white"
+                  style={{ WebkitTouchCallout: "none" }}
+                />
               </div>
             ))}
           </div>
@@ -820,107 +573,105 @@ export function WartaFlipbook({
       </div>
 
       {/* Bottom Reader Controls */}
-      {status === "ready" && (
-        <div className="bg-[#2C1F14] border-t border-[#B8960C]/25 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
-            {mode === "flip" && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleFirst}
-                  disabled={isFirst}
-                  className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Halaman pertama"
-                  title="Halaman pertama"
-                >
-                  <ChevronsLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  disabled={isFirst}
-                  className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Sebelumnya"
-                  title="Sebelumnya"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-              </>
-            )}
-            <span className="px-2.5 py-1 rounded bg-[#1A110B] text-[#E2C25E] font-semibold tracking-wider tabular-nums">
-              {mode === "scroll" ? `${totalPages} Hal.` : pageLabel}
-            </span>
-            {mode === "flip" && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={isLast}
-                  className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Berikutnya"
-                  title="Berikutnya"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLast}
-                  disabled={isLast}
-                  className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Halaman terakhir"
-                  title="Halaman terakhir"
-                >
-                  <ChevronsRight className="h-4 w-4" />
-                </button>
-              </>
-            )}
-          </div>
-
-          <span className="hidden lg:inline text-[#FAF7F2]/55">
-            {mode === "flip"
-              ? "Tarik sudut halaman atau gunakan tombol panah keyboard untuk membalik."
-              : "Mode gulir memudahkan membaca dan memperbesar teks di ponsel."}
+      <div className="bg-[#2C1F14] border-t border-[#B8960C]/25 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-1.5">
+          {mode === "flip" && (
+            <>
+              <button
+                type="button"
+                onClick={handleFirst}
+                disabled={isFirst}
+                className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                aria-label="Halaman pertama"
+                title="Halaman pertama"
+              >
+                <ChevronsLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={isFirst}
+                className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                aria-label="Sebelumnya"
+                title="Sebelumnya"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          <span className="px-2.5 py-1 rounded bg-[#1A110B] text-[#E2C25E] font-semibold tracking-wider tabular-nums">
+            {mode === "scroll" ? `${totalPages} Hal.` : pageLabel}
           </span>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
-              className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
-              title="Perkecil"
-              aria-label="Perkecil"
-            >
-              <ZoomOut className="h-4 w-4" />
-            </button>
-            <span className="w-11 text-center font-semibold text-[#FAF7F2]/85 tabular-nums">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(1.75, Number((z + 0.15).toFixed(2))))}
-              className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
-              title="Perbesar"
-              aria-label="Perbesar"
-            >
-              <ZoomIn className="h-4 w-4" />
-            </button>
-            <div className="h-4 w-px bg-[#FAF7F2]/20 mx-1" />
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
-              title={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
-              aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-4 w-4" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
-              )}
-            </button>
-          </div>
+          {mode === "flip" && (
+            <>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={isLast}
+                className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                aria-label="Berikutnya"
+                title="Berikutnya"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleLast}
+                disabled={isLast}
+                className="p-1.5 rounded-md hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                aria-label="Halaman terakhir"
+                title="Halaman terakhir"
+              >
+                <ChevronsRight className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
-      )}
+
+        <span className="hidden lg:inline text-[#FAF7F2]/55">
+          {mode === "flip"
+            ? "Khusus dibaca di situs resmi · Tarik sudut halaman atau gunakan tombol panah keyboard."
+            : "Mode gulir memudahkan membaca dan memperbesar teks di ponsel."}
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
+            className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
+            title="Perkecil"
+            aria-label="Perkecil"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </button>
+          <span className="w-11 text-center font-semibold text-[#FAF7F2]/85 tabular-nums">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(1.75, Number((z + 0.15).toFixed(2))))}
+            className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
+            title="Perbesar"
+            aria-label="Perbesar"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </button>
+          <div className="h-4 w-px bg-[#FAF7F2]/20 mx-1" />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="p-1.5 rounded-md hover:bg-white/10 cursor-pointer"
+            title={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+            aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

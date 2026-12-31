@@ -6,8 +6,16 @@ import { nanoid } from "nanoid";
 import {
   WARTA_BUCKET,
   WARTA_FOLDER,
-  WARTA_MAX_FILE_BYTES,
+  WARTA_MAX_PAGES,
+  isSafeWartaFolderPath,
 } from "@/lib/warta-utils";
+
+const ALLOWED_IMAGE_TYPES: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+};
+
+const FOLDER_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -26,68 +34,118 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as {
-      filename?: string;
+      folderId?: string;
+      pageNumbers?: number[];
       contentType?: string;
-      size?: number;
     };
 
-    const contentType = (body.contentType ?? "").trim().toLowerCase();
-    const filename = (body.filename ?? "").trim().toLowerCase();
-    const size = Number(body.size ?? 0);
-
-    if (contentType !== "application/pdf" && !filename.endsWith(".pdf")) {
+    const contentType = (body.contentType ?? "image/webp").trim().toLowerCase();
+    const ext = ALLOWED_IMAGE_TYPES[contentType];
+    if (!ext) {
       return NextResponse.json(
-        { error: "Hanya file PDF (.pdf) yang diperbolehkan." },
+        { error: "Tipe gambar tidak didukung. Gunakan WebP atau JPEG." },
         { status: 400 }
       );
     }
 
-    if (!Number.isFinite(size) || size <= 0) {
+    const rawNums = Array.isArray(body.pageNumbers) ? body.pageNumbers : [];
+    const pageNumbers = Array.from(
+      new Set(
+        rawNums
+          .map((n) => Math.round(Number(n)))
+          .filter((n) => Number.isFinite(n) && n >= 1 && n <= WARTA_MAX_PAGES)
+      )
+    ).sort((a, b) => a - b);
+
+    if (pageNumbers.length === 0 || pageNumbers.length > 15) {
       return NextResponse.json(
-        { error: "Ukuran file tidak valid." },
+        { error: "Batch halaman harus berisi 1 sampai 15 halaman valid." },
         { status: 400 }
       );
     }
 
-    if (size > WARTA_MAX_FILE_BYTES) {
-      return NextResponse.json(
-        { error: "Ukuran file PDF maksimal 30 MB." },
-        { status: 400 }
-      );
+    let folderId = (body.folderId ?? "").trim();
+    if (folderId) {
+      if (!FOLDER_ID_RE.test(folderId)) {
+        return NextResponse.json({ error: "ID folder tidak valid." }, { status: 400 });
+      }
+    } else {
+      folderId = nanoid(16);
     }
 
-    const path = `${WARTA_FOLDER}/${nanoid()}.pdf`;
+    const folderPath = `${WARTA_FOLDER}/${folderId}`;
     const supabase = getSupabaseAdmin();
 
-    const { data, error } = await supabase.storage
-      .from(WARTA_BUCKET)
-      .createSignedUploadUrl(path);
+    const uploads = await Promise.all(
+      pageNumbers.map(async (pageNum) => {
+        const padded = String(pageNum).padStart(3, "0");
+        const path = `${folderPath}/page-${padded}.${ext}`;
+        const { data, error } = await supabase.storage
+          .from(WARTA_BUCKET)
+          .createSignedUploadUrl(path);
 
-    if (error || !data?.signedUrl) {
-      console.error("Signed upload URL error:", error);
-      return NextResponse.json(
-        {
-          error:
-            error?.message ||
-            "Gagal membuat tautan unggah ke Supabase Storage.",
-        },
-        { status: 500 }
-      );
-    }
+        if (error || !data?.signedUrl) {
+          throw new Error(
+            error?.message || `Gagal membuat tautan unggah halaman ${pageNum}.`
+          );
+        }
 
-    const { data: pubData } = supabase.storage
-      .from(WARTA_BUCKET)
-      .getPublicUrl(path);
+        const { data: pubData } = supabase.storage
+          .from(WARTA_BUCKET)
+          .getPublicUrl(path);
+
+        return {
+          pageNum,
+          path,
+          signedUrl: data.signedUrl,
+          publicUrl: pubData.publicUrl,
+          contentType,
+        };
+      })
+    );
 
     return NextResponse.json({
-      signedUrl: data.signedUrl,
-      token: data.token,
-      path,
-      publicUrl: pubData.publicUrl,
+      folderId,
+      folderPath,
+      uploads,
     });
   } catch (err) {
-    console.error("Warta upload URL API error:", err);
+    console.error("Buletin batch upload URL error:", err);
     const message = err instanceof Error ? err.message : "Server error";
     return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session || session.user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const folderPath = (req.nextUrl.searchParams.get("folderPath") ?? "").trim();
+    if (!isSafeWartaFolderPath(folderPath)) {
+      return NextResponse.json({ error: "Folder tidak valid." }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: listed } = await supabase.storage
+      .from(WARTA_BUCKET)
+      .list(folderPath, { limit: 200 });
+
+    if (listed && listed.length > 0) {
+      const paths = listed.map((f) => `${folderPath}/${f.name}`);
+      for (let i = 0; i < paths.length; i += 100) {
+        await supabase.storage
+          .from(WARTA_BUCKET)
+          .remove(paths.slice(i, i + 100))
+          .catch(() => null);
+      }
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("Cleanup temp folder error:", err);
+    return NextResponse.json({ error: "Gagal membersihkan folder sementara." }, { status: 500 });
   }
 }

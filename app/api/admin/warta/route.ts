@@ -6,9 +6,11 @@ import { createClient } from "@supabase/supabase-js";
 import { nanoid } from "nanoid";
 import {
   WARTA_BUCKET,
+  WARTA_MAX_PAGES,
   WARTA_TYPE,
   extractDateKey,
   isSafeHttpUrl,
+  isSafeWartaFolderPath,
   isSafeWartaStoragePath,
   parseWartaRow,
   slugifyWarta,
@@ -33,7 +35,20 @@ function safeRevalidate(slugs: Array<string | null | undefined>) {
       if (slug) revalidatePath(`/warta/${slug}`);
     }
   } catch {
-    // Aman diabaikan bila runtime memakai dynamic rendering / tanpa incremental cache
+    // Aman diabaikan bila runtime memakai dynamic rendering
+  }
+}
+
+async function removeStoragePaths(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  paths: string[]
+) {
+  const unique = Array.from(new Set(paths.filter(isSafeWartaStoragePath)));
+  for (let i = 0; i < unique.length; i += 100) {
+    await supabase.storage
+      .from(WARTA_BUCKET)
+      .remove(unique.slice(i, i + 100))
+      .catch(() => null);
   }
 }
 
@@ -87,6 +102,24 @@ export async function GET() {
   }
 }
 
+function sanitizePagesInput(rawPages: unknown, rawPaths: unknown) {
+  const pages = Array.isArray(rawPages)
+    ? rawPages
+        .filter((u): u is string => typeof u === "string" && isSafeHttpUrl(u.trim()))
+        .map((u) => u.trim())
+        .slice(0, WARTA_MAX_PAGES)
+    : [];
+
+  const pagePaths = Array.isArray(rawPaths)
+    ? rawPaths
+        .filter((p): p is string => typeof p === "string" && isSafeWartaStoragePath(p.trim()))
+        .map((p) => p.trim())
+        .slice(0, WARTA_MAX_PAGES)
+    : [];
+
+  return { pages, pagePaths };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -98,17 +131,20 @@ export async function POST(req: NextRequest) {
       title?: string;
       editionNumber?: string | null;
       publishedDate?: string;
-      pdfUrl?: string;
-      pdfPath?: string | null;
+      pages?: unknown;
+      pagePaths?: unknown;
+      folderPath?: string | null;
+      aspectRatio?: number | null;
+      originalPdfSize?: number | null;
+      watermarkApplied?: boolean;
       fileSize?: number | null;
-      pageCount?: number | null;
       summary?: string | null;
       isPublished?: boolean;
     };
 
     const title = (body.title ?? "").trim().slice(0, 180);
     const publishedDate = extractDateKey(body.publishedDate);
-    const pdfUrl = (body.pdfUrl ?? "").trim();
+    const { pages, pagePaths } = sanitizePagesInput(body.pages, body.pagePaths);
 
     if (!title) {
       return NextResponse.json({ error: "Judul buletin wajib diisi." }, { status: 400 });
@@ -116,28 +152,45 @@ export async function POST(req: NextRequest) {
     if (!publishedDate) {
       return NextResponse.json({ error: "Tanggal terbit wajib diisi." }, { status: 400 });
     }
-    if (!pdfUrl || !isSafeHttpUrl(pdfUrl)) {
-      return NextResponse.json({ error: "File PDF buletin wajib diunggah." }, { status: 400 });
+    if (pages.length === 0) {
+      return NextResponse.json(
+        { error: "Silakan unggah dan konversi file PDF buletin terlebih dahulu." },
+        { status: 400 }
+      );
     }
 
-    const pdfPath =
-      typeof body.pdfPath === "string" && isSafeWartaStoragePath(body.pdfPath.trim())
-        ? body.pdfPath.trim()
-        : null;
+    const aspectRatio =
+      typeof body.aspectRatio === "number" &&
+      Number.isFinite(body.aspectRatio) &&
+      body.aspectRatio >= 0.3 &&
+      body.aspectRatio <= 2.5
+        ? Number(body.aspectRatio.toFixed(4))
+        : 0.707;
 
     const meta: WartaMetadata = {
       editionNumber: body.editionNumber?.trim().slice(0, 20) || null,
-      pdfUrl,
-      pdfPath,
+      pages,
+      pagePaths,
+      folderPath:
+        typeof body.folderPath === "string" && isSafeWartaFolderPath(body.folderPath.trim())
+          ? body.folderPath.trim()
+          : null,
+      aspectRatio,
+      originalPdfSize:
+        typeof body.originalPdfSize === "number" &&
+        Number.isFinite(body.originalPdfSize) &&
+        body.originalPdfSize > 0
+          ? Math.round(body.originalPdfSize)
+          : null,
+      watermarkApplied: Boolean(body.watermarkApplied),
       fileSize:
         typeof body.fileSize === "number" && Number.isFinite(body.fileSize) && body.fileSize > 0
           ? Math.round(body.fileSize)
           : null,
-      pageCount:
-        typeof body.pageCount === "number" && Number.isFinite(body.pageCount) && body.pageCount > 0
-          ? Math.round(body.pageCount)
-          : null,
+      pageCount: pages.length,
       summary: body.summary?.trim().slice(0, 400) || null,
+      pdfUrl: null,
+      pdfPath: null,
     };
 
     const supabase = getSupabaseAdmin();
@@ -194,10 +247,13 @@ export async function PUT(req: NextRequest) {
       title?: string;
       editionNumber?: string | null;
       publishedDate?: string;
-      pdfUrl?: string;
-      pdfPath?: string | null;
+      pages?: unknown;
+      pagePaths?: unknown;
+      folderPath?: string | null;
+      aspectRatio?: number | null;
+      originalPdfSize?: number | null;
+      watermarkApplied?: boolean;
       fileSize?: number | null;
-      pageCount?: number | null;
       summary?: string | null;
       isPublished?: boolean;
     };
@@ -246,7 +302,7 @@ export async function PUT(req: NextRequest) {
 
     const title = (body.title ?? "").trim().slice(0, 180);
     const publishedDate = extractDateKey(body.publishedDate);
-    const pdfUrl = (body.pdfUrl ?? "").trim();
+    const { pages, pagePaths } = sanitizePagesInput(body.pages, body.pagePaths);
 
     if (!title) {
       return NextResponse.json({ error: "Judul buletin wajib diisi." }, { status: 400 });
@@ -254,29 +310,57 @@ export async function PUT(req: NextRequest) {
     if (!publishedDate) {
       return NextResponse.json({ error: "Tanggal terbit wajib diisi." }, { status: 400 });
     }
-    if (!pdfUrl || !isSafeHttpUrl(pdfUrl)) {
-      return NextResponse.json({ error: "File PDF buletin wajib valid." }, { status: 400 });
+
+    const keepingLegacy = pages.length === 0 && Boolean(existing?.isLegacyPdf);
+    if (pages.length === 0 && !keepingLegacy) {
+      return NextResponse.json(
+        { error: "File halaman WebP buletin wajib tersedia." },
+        { status: 400 }
+      );
     }
 
-    const newPdfPath =
-      typeof body.pdfPath === "string" && isSafeWartaStoragePath(body.pdfPath.trim())
-        ? body.pdfPath.trim()
-        : null;
+    const aspectRatio =
+      typeof body.aspectRatio === "number" &&
+      Number.isFinite(body.aspectRatio) &&
+      body.aspectRatio >= 0.3 &&
+      body.aspectRatio <= 2.5
+        ? Number(body.aspectRatio.toFixed(4))
+        : existing?.aspectRatio ?? 0.707;
 
-    const meta: WartaMetadata = {
-      editionNumber: body.editionNumber?.trim().slice(0, 20) || null,
-      pdfUrl,
-      pdfPath: newPdfPath,
-      fileSize:
-        typeof body.fileSize === "number" && Number.isFinite(body.fileSize) && body.fileSize > 0
-          ? Math.round(body.fileSize)
-          : null,
-      pageCount:
-        typeof body.pageCount === "number" && Number.isFinite(body.pageCount) && body.pageCount > 0
-          ? Math.round(body.pageCount)
-          : null,
-      summary: body.summary?.trim().slice(0, 400) || null,
-    };
+    const meta: WartaMetadata = keepingLegacy
+      ? {
+          editionNumber: body.editionNumber?.trim().slice(0, 20) || null,
+          pdfUrl: existing?.pdfUrl ?? null,
+          pdfPath: existing?.pdfPath ?? null,
+          fileSize: existing?.fileSize ?? null,
+          pageCount: existing?.pageCount ?? null,
+          summary: body.summary?.trim().slice(0, 400) || null,
+        }
+      : {
+          editionNumber: body.editionNumber?.trim().slice(0, 20) || null,
+          pages,
+          pagePaths,
+          folderPath:
+            typeof body.folderPath === "string" && isSafeWartaFolderPath(body.folderPath.trim())
+              ? body.folderPath.trim()
+              : null,
+          aspectRatio,
+          originalPdfSize:
+            typeof body.originalPdfSize === "number" &&
+            Number.isFinite(body.originalPdfSize) &&
+            body.originalPdfSize > 0
+              ? Math.round(body.originalPdfSize)
+              : null,
+          watermarkApplied: Boolean(body.watermarkApplied),
+          fileSize:
+            typeof body.fileSize === "number" && Number.isFinite(body.fileSize) && body.fileSize > 0
+              ? Math.round(body.fileSize)
+              : null,
+          pageCount: pages.length,
+          summary: body.summary?.trim().slice(0, 400) || null,
+          pdfUrl: null,
+          pdfPath: null,
+        };
 
     const { data: updated, error: updErr } = await supabase
       .from("contents")
@@ -297,13 +381,17 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Gagal memperbarui buletin." }, { status: 500 });
     }
 
-    // Hapus PDF lama jika admin mengganti file
-    if (
-      existing?.pdfPath &&
-      existing.pdfPath !== newPdfPath &&
-      isSafeWartaStoragePath(existing.pdfPath)
-    ) {
-      await supabase.storage.from(WARTA_BUCKET).remove([existing.pdfPath]).catch(() => null);
+    // Hapus file storage lama jika admin mengganti halaman atau migrasi dari PDF lama
+    if (!keepingLegacy && existing) {
+      const keepSet = new Set(pagePaths);
+      const oldPaths = [
+        ...existing.pagePaths,
+        ...(existing.pdfPath ? [existing.pdfPath] : []),
+      ];
+      const toRemove = oldPaths.filter((p) => !keepSet.has(p));
+      if (toRemove.length > 0) {
+        await removeStoragePaths(supabase, toRemove);
+      }
     }
 
     const parsedUpdated = parseWartaRow(updated as RawContentRow);
@@ -356,8 +444,14 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Gagal menghapus buletin." }, { status: 500 });
     }
 
-    if (existing?.pdfPath && isSafeWartaStoragePath(existing.pdfPath)) {
-      await supabase.storage.from(WARTA_BUCKET).remove([existing.pdfPath]).catch(() => null);
+    if (existing) {
+      const toRemove = [
+        ...existing.pagePaths,
+        ...(existing.pdfPath ? [existing.pdfPath] : []),
+      ];
+      if (toRemove.length > 0) {
+        await removeStoragePaths(supabase, toRemove);
+      }
     }
 
     safeRevalidate([existing?.slug]);

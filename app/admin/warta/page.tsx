@@ -42,7 +42,7 @@ export default async function AdminWartaPage() {
           Kelola Buletin Katedral
         </h1>
         <p className="text-sm text-[#6B5744] mt-1">
-          Unggah dan kelola edisi warta/buletin mingguan PDF yang ditampilkan sebagai flipbook di halaman publik menu Warta (/warta).
+          Unggah PDF buletin untuk otomatis dikonversi menjadi halaman WebP ringan berwatermark tipis di menu Warta (/warta), tanpa tombol unduh PDF.
         </p>
       </div>
       <WartaAdminClient initialItems={items} />

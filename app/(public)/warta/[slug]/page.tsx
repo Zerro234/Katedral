@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
+import { ArrowLeft, BookOpen } from "lucide-react";
 import { WartaFlipbook } from "@/components/WartaFlipbook";
 import {
   WARTA_TYPE,
@@ -59,12 +61,38 @@ export default async function WartaDetailPage({
     notFound();
   }
 
+  if (item.pages.length === 0) {
+    return (
+      <div className="min-h-[calc(100vh-72px)] bg-[#1E150F] text-[#FAF7F2] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full p-8 rounded-2xl bg-[#2C1F14] border border-[#E2C25E]/30 text-center">
+          <BookOpen className="h-9 w-9 text-[#E2C25E] mx-auto mb-3" />
+          <h1
+            className="text-2xl font-bold mb-2"
+            style={{ fontFamily: "var(--font-cormorant)" }}
+          >
+            Edisi Sedang Diperbarui
+          </h1>
+          <p className="text-sm text-[#FAF7F2]/75 leading-relaxed mb-6">
+            Edisi buletin ini masih menggunakan format lama dan sedang dikonversi ke format halaman baru. Silakan kembali beberapa saat lagi.
+          </p>
+          <Link
+            href="/warta"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D4AF37] text-[#1A110B] text-sm font-bold hover:bg-[#E2C25E] transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" /> Kembali ke Daftar Buletin
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <WartaFlipbook
       key={item.id}
       title={item.title}
       dateLabel={formatWartaDateIndo(item.publishedDate, { uppercase: true })}
-      pdfUrl={item.pdfUrl}
+      pages={item.pages}
+      aspectRatio={item.aspectRatio}
       summary={item.summary}
     />
   );

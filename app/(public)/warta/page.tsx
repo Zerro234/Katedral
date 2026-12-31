@@ -38,7 +38,7 @@ async function getPublishedBuletin(): Promise<WartaItem[]> {
   return sortWartaDesc(
     (data as RawContentRow[])
       .map(parseWartaRow)
-      .filter((item): item is WartaItem => item !== null)
+      .filter((item): item is WartaItem => item !== null && item.pages.length > 0)
   );
 }
 
@@ -47,7 +47,6 @@ export default async function WartaPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      {/* Header selaras gaya Berita & Pengumuman + Jembatan Kata dari menu Warta */}
       <section className="bg-[#FAF7F2] border-b border-[#E8E0D0] py-16 md:py-20 px-4 sm:px-6 lg:px-8 text-center">
         <div className="max-w-3xl mx-auto">
           <span className="font-sans text-xs tracking-[0.25em] text-[#8A6D07] uppercase font-bold block mb-4">
@@ -65,7 +64,6 @@ export default async function WartaPage() {
         </div>
       </section>
 
-      {/* Daftar Edisi */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
         <WartaListClient items={items} />
       </section>
