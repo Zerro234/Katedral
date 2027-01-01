@@ -31,7 +31,6 @@ export function FilterKonten() {
           <option value="NEWS">Berita / Artikel</option>
           <option value="MASS_SCHEDULE">Jadwal Misa</option>
           <option value="ANNOUNCEMENT">Pengumuman</option>
-          <option value="GALLERY">Foto Galeri</option>
         </select>
       </div>
 

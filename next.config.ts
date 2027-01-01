@@ -15,6 +15,20 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/galeri",
+        destination: "/berita",
+        permanent: true,
+      },
+      {
+        source: "/galeri/:path*",
+        destination: "/berita",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
