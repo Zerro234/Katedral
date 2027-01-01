@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, FileText, Search } from "lucide-react";
 import {
-  formatFileSize,
   formatWartaDateIndo,
   type WartaItem,
 } from "@/lib/warta-utils";
@@ -111,10 +110,8 @@ export function WartaListClient({ items }: WartaListClientProps) {
             {visibleItems.map((item) => {
               const isNewest =
                 item.id === newestId && selectedYear === "ALL" && !search.trim();
-              const sizeLabel = formatFileSize(item.fileSize);
               const metaParts: string[] = [];
               if (item.pageCount) metaParts.push(`${item.pageCount} halaman`);
-              if (sizeLabel) metaParts.push(sizeLabel);
 
               return (
                 <Link
