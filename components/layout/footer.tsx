@@ -84,6 +84,7 @@ export async function Footer() {
                 { label: "Berita Paroki",        href: "/berita" },
                 { label: "Buletin Katedral",     href: "/warta" },
                 { label: "Sakramen Perkawinan",  href: "/sakramen-perkawinan" },
+                { label: "Portal Panggilan",     href: "/panggilan" },
                 { label: "Kontak",               href: "/kontak" },
               ].map((link) => (
                 <li key={link.href}>

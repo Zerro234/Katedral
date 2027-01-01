@@ -273,6 +273,16 @@ export function Navbar() {
 
             <Link
               prefetch={false}
+              href="/panggilan"
+              className={linkClass(isActivePath("/panggilan"))}
+            >
+              Panggilan
+              {isActivePath("/panggilan") && !isTransparent && (
+                <span className="absolute bottom-1 left-3 right-3 h-0.5 bg-[#B8960C] rounded-full" />
+              )}
+            </Link>
+            <Link
+              prefetch={false}
               href="/kontak"
               className={linkClass(isActivePath("/kontak"))}
             >
@@ -452,6 +462,19 @@ export function Navbar() {
             Perkawinan
           </Link>
 
+          <Link
+            prefetch={false}
+            href="/panggilan"
+            onClick={() => setMobileMenuPath(null)}
+            className={cn(
+              "block px-4 py-3 rounded-lg text-[14px] font-medium transition-colors",
+              isActivePath("/panggilan")
+                ? "bg-[#FDF3D0] text-[#B8960C]"
+                : "text-[#6B5744] hover:bg-[#F5F0E8] hover:text-[#2C1F14]"
+            )}
+          >
+            Panggilan
+          </Link>
           <Link
             prefetch={false}
             href="/kontak"

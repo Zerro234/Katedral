@@ -12,6 +12,7 @@ import {
   Settings,
   Church,
   Newspaper,
+  Compass,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import Link from "next/link";
@@ -56,6 +57,7 @@ export function HeaderBar({ title }: HeaderBarProps) {
     { icon: FileText,        label: "Data Pernikahan", href: "/admin/pernikahan" },
     { icon: BookOpen,        label: "Kelola Konten",   href: "/admin/konten" },
     { icon: Newspaper,       label: "Buletin Katedral", href: "/admin/warta" },
+    { icon: Compass,         label: "Portal Panggilan", href: "/admin/panggilan" },
     { icon: Settings,        label: "Pengaturan",      href: "/admin/pengaturan" },
   ];
 
